@@ -32,8 +32,11 @@ Notifications go to Mattermost and email, and every run writes a log file.
 
 ```bash
 uv sync
+npm install
 cp config.example.yml config.yml
 ```
+
+`npm install` wires the git hooks, one of which installs the locked dependencies after every pull.
 
 Then edit `config.yml`: it is read from the current directory if present, otherwise from the project
 root. `config.example.yml` documents every key by example - container names and credentials,
@@ -88,8 +91,8 @@ Copy `cron.sh.template`, point it at the checkout and call it from cron:
 ```
 
 `run.sh` runs whatever is already installed and never reaches for the network, so a scheduled run
-cannot fail on an unreachable index. Updates go through `./deploy.sh`, which pulls and then installs
-from `uv.lock`.
+cannot fail on an unreachable index. Installing is the `post-merge` hook's job, which means a
+checkout used for scheduled runs needs `npm install` too.
 
 ## Development
 
@@ -99,5 +102,5 @@ uv run ruff check .
 uv run ty check --error-on-warning src/
 ```
 
-The husky `pre-commit` hook runs all three, and `commitlint` checks the commit message against the
-conventional-commits rules.
+The husky `pre-commit` hook runs all three, `commitlint` checks the commit message against the
+conventional-commits rules, and `post-merge` keeps the environment in step with `uv.lock`.
