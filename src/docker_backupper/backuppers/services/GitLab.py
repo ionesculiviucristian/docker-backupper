@@ -106,9 +106,9 @@ class GitLab(ContainerBackupper[TypeConfigContainerGitlab]):
             self.app.log_manager.warning(f"Unable to remove GitLab data backups from {container.name} container")
 
     def __fix_permissions(self, backup_path: str) -> None:
-        backups_path = Path(f"{backup_path}/backups")
+        target_path = Path(backup_path)
 
-        for target in (backups_path, *backups_path.rglob("*")):
+        for target in (target_path, *target_path.rglob("*")):
             try:
                 target.chmod(0o775 if target.is_dir() else 0o644)
             except OSError as ex:
