@@ -87,6 +87,10 @@ Copy `cron.sh.template`, point it at the checkout and call it from cron:
 30 2 * * * /path/to/cron.sh >> /var/log/docker-backupper.log 2>&1
 ```
 
+`run.sh` runs whatever is already installed and never reaches for the network, so a scheduled run
+cannot fail on an unreachable index. Updates go through `./deploy.sh`, which pulls and then installs
+from `uv.lock`.
+
 ## Development
 
 ```bash
