@@ -9,6 +9,11 @@ from docker.types.services import Mount
 from src.App import app
 
 
+class TypeDockerBuildCachePruneResult(TypedDict):
+    CachesDeleted: List[str] | None
+    SpaceReclaimed: int
+
+
 class TypeDockerContainersPruneResult(TypedDict):
     ContainersDeleted: List[str] | None
     SpaceReclaimed: int

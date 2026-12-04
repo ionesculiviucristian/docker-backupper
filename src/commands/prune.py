@@ -4,6 +4,7 @@ import click
 
 from src.App import app
 from src.backuppers.Docker import (
+    TypeDockerBuildCachePruneResult,
     TypeDockerContainersPruneResult,
     TypeDockerImagesPruneResult,
     TypeDockerNetworksPruneResult,
@@ -26,6 +27,10 @@ def prune() -> None:
         app.notify_manager.send_action("Pruning images")
         result = cast(TypeDockerImagesPruneResult, docker.client.images.prune(filters={"dangling": False}))  # type: ignore # noqa
         app.log_manager.debug(str(result))
+
+        app.notify_manager.send_action("Pruning build cache")
+        build_cache_result = cast(TypeDockerBuildCachePruneResult, docker.client.api.prune_builds(all=True))
+        app.log_manager.debug(str(build_cache_result))
 
         app.notify_manager.send_action("Pruning networks")
         result = cast(TypeDockerNetworksPruneResult, docker.client.networks.prune())  # type: ignore
