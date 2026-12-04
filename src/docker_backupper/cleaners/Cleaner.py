@@ -12,12 +12,12 @@ FOLDER_DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
 class Cleaner[TypeConfigCleaner: TypeConfigRetention](ABC):
     app: App
     config: TypeConfigCleaner
-    paths: list[tuple[str, int]]
+    paths: dict[str, int]
 
     def __init__(self, app: App, config: TypeConfigCleaner) -> None:
         self.app = app
         self.config = config
-        self.paths = []
+        self.paths = {}
 
     @property
     @abstractmethod
@@ -33,7 +33,7 @@ class Cleaner[TypeConfigCleaner: TypeConfigRetention](ABC):
         pass
 
     def add_path(self, path: str, retention_days: int | None = None) -> None:
-        self.paths.append((path, retention_days or self.config["retention_days"]))
+        self.paths.setdefault(path, retention_days or self.config["retention_days"])
 
     def run(self) -> None:
         if len(self.paths) == 0:
@@ -43,13 +43,13 @@ class Cleaner[TypeConfigCleaner: TypeConfigRetention](ABC):
             )
             return
 
-        for path, retention_days in self.paths:
+        for path, retention_days in self.paths.items():
             self.__remove_backups(path, retention_days)
 
     def find_date_folders(self, folder_date: date) -> list[str]:
         folder_name = folder_date.isoformat()
 
-        return [f"{path}/{folder_name}" for path, _ in self.paths if folder_name in self._list_folders(path)]
+        return [f"{path}/{folder_name}" for path in self.paths if folder_name in self._list_folders(path)]
 
     def remove_folders(self, folders: list[str]) -> None:
         for folder in folders:
