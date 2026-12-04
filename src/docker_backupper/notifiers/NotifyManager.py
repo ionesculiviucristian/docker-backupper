@@ -75,7 +75,7 @@ class NotifyManager:
     def send_log_file(self) -> None:
         if self.config["notifiers"]["mattermost"]["active"]:
             self.mattermost.send_log_file(self.log_manager.file_logger.log_path)
-        if self.config["notifiers"]["email"]["active"]:
+        if self.config["notifiers"]["email"]["active"] and self.log_manager.has_errors:
             self.email.send_log_file(self.log_manager.file_logger.log_path)
 
     def __notify(self, kind: TypeNotificationKind, message: str, *, padded: bool) -> None:
