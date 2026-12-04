@@ -1,66 +1,41 @@
 import socket
-from ftplib import FTP as FTPlib
 from pathlib import Path
 
-from tqdm import tqdm
+from fsspec.callbacks import TqdmCallback
+from fsspec.implementations.ftp import FTPFileSystem
 
-from docker_backupper.App import App
 from docker_backupper.mirrors.Mirror import Mirror
 from docker_backupper.models import FTPMirrorConfig
 
-BLOCK_SIZE_BYTES = 2048
+KEEPALIVE_IDLE_SECONDS = 60
+KEEPALIVE_INTERVAL_SECONDS = 30
+KEEPALIVE_PROBE_COUNT = 5
 
 
 class FTP(Mirror[FTPMirrorConfig]):
-    client: FTPlib
-
-    def __init__(self, app: App, config: FTPMirrorConfig) -> None:
-        super().__init__(app, config)
-        self.client = FTPlib()
+    client: FTPFileSystem
 
     @property
     def name(self) -> str:
         return "FTP"
 
     def connect(self) -> None:
-        self.client.connect(self.config.host, int(self.config.config.port))
-        self.client.login(self.config.config.username, self.config.config.password)
+        self.client = FTPFileSystem(
+            self.config.host,
+            int(self.config.config.port),
+            self.config.config.username,
+            self.config.config.password,
+        )
 
-        sock = self.client.sock
-        if sock is not None:
-            sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
-            if hasattr(socket, "TCP_KEEPIDLE"):
-                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPIDLE, 60)
-            if hasattr(socket, "TCP_KEEPINTVL"):
-                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPINTVL, 30)
-            if hasattr(socket, "TCP_KEEPCNT"):
-                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 5)
+        self.__keep_connection_alive()
 
         self.app.log_manager.info(f"Established connection to FTP mirror at {self.config.host}")
 
     def list_items(self, path: str) -> list[str]:
-        items: list[str] = []
-
-        self.app.log_manager.debug(f"cwd {path}")
-        self.client.cwd(path)
-        self.client.retrlines("LIST -a", lambda x: items.append(x.split()[-1]))
-
-        return items
+        return [Path(item).name for item in self.client.ls(path, detail=False)]
 
     def remove_path_items(self, path: str) -> None:
-        for item in self.list_items(path=path):
-            if item not in (".", ".."):
-                try:
-                    self.remove_path_items(f"{path}/{item}")
-                except Exception:
-                    self.app.log_manager.debug(f"delete {item}")
-                    self.client.delete(item)
-
-        self.app.log_manager.debug("cwd ..")
-        self.client.cwd("..")
-
-        self.app.log_manager.debug(f"rmd {path}")
-        self.client.rmd(path)
+        self.client.rm(path, recursive=True)
 
     def transfer(self, source: str, destination: str) -> bool:
         destination = self.app.generate_backup_path(f"{self.config.storage_path}/{destination}")
@@ -74,57 +49,56 @@ class FTP(Mirror[FTPMirrorConfig]):
         if self.__transfer_file(source, destination):
             self.app.notify_manager.send_success(f"Transferred {source} to {destination}")
             return True
+
         self.app.notify_manager.send_error(f"Unable to transfer {source} to {destination}")
+
         return False
 
     def quit(self) -> None:
-        self.client.quit()
+        self.client.ftp.quit()
+
+    def __keep_connection_alive(self) -> None:
+        sock = self.client.ftp.sock
+
+        if sock is None:
+            return
+
+        sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
+
+        for option, value in (
+            ("TCP_KEEPIDLE", KEEPALIVE_IDLE_SECONDS),
+            ("TCP_KEEPINTVL", KEEPALIVE_INTERVAL_SECONDS),
+            ("TCP_KEEPCNT", KEEPALIVE_PROBE_COUNT),
+        ):
+            if hasattr(socket, option):
+                sock.setsockopt(socket.IPPROTO_TCP, getattr(socket, option), value)
 
     def __create_destination_path(self, path: str) -> bool:
-        current_path = "/"
-        self.app.log_manager.debug(f"cwd {current_path}")
-        self.client.cwd(current_path)
-        parts = path.split("/")[1:]
-
         try:
-            for part in parts:
-                try:
-                    current_path += f"{part}/"
-                    self.app.log_manager.debug(f"cwd {current_path}")
-                    self.client.cwd(current_path)
-                except Exception:
-                    self.app.log_manager.debug(f"mkd {current_path}")
-                    self.client.mkd(current_path)
+            self.client.makedirs(path, exist_ok=True)
         except Exception:
             self.app.log_manager.exception(f"Unable to create {path} on FTP mirror")
             return False
 
-        else:
-            return True
+        return True
 
     def __transfer_file(self, source: str, destination: str) -> bool:
-        source_path = Path(source)
-
         try:
-            with (
-                source_path.open("rb") as stream,
-                tqdm(
-                    unit="B",
-                    unit_scale=True,
-                    leave=False,
-                    miniters=1,
-                    desc=f"Transferring {source}...",
-                    total=source_path.stat().st_size,
-                ) as tqdm_instance,
-            ):
-                self.client.storbinary(
-                    f"STOR {destination}",
-                    stream,
-                    BLOCK_SIZE_BYTES,
-                    callback=lambda sent: tqdm_instance.update(len(sent)),
-                )
+            self.client.put_file(
+                source,
+                destination,
+                callback=TqdmCallback(
+                    tqdm_kwargs={
+                        "unit": "B",
+                        "unit_scale": True,
+                        "leave": False,
+                        "miniters": 1,
+                        "desc": f"Transferring {source}...",
+                    }
+                ),
+            )
         except Exception:
             self.app.log_manager.exception(f"Unable to transfer {source} to {destination}")
             return False
-        else:
-            return True
+
+        return True

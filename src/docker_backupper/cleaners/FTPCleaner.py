@@ -1,10 +1,14 @@
+from functools import cached_property
+
+from fsspec.implementations.ftp import FTPFileSystem
+
 from docker_backupper.App import App
-from docker_backupper.cleaners.Cleaner import Cleaner
+from docker_backupper.cleaners.FileSystemCleaner import FileSystemCleaner
 from docker_backupper.mirrors.FTP import FTP
 from docker_backupper.models import FTPMirrorConfig
 
 
-class FTPCleaner(Cleaner[FTPMirrorConfig]):
+class FTPCleaner(FileSystemCleaner[FTPMirrorConfig]):
     ftp: FTP
 
     def __init__(self, app: App, config: FTPMirrorConfig) -> None:
@@ -16,8 +20,6 @@ class FTPCleaner(Cleaner[FTPMirrorConfig]):
     def subject(self) -> str:
         return "FTP"
 
-    def _list_folders(self, path: str) -> list[str]:
-        return self.ftp.list_items(path)
-
-    def _remove_folder(self, path: str) -> None:
-        self.ftp.remove_path_items(path)
+    @cached_property
+    def filesystem(self) -> FTPFileSystem:
+        return self.ftp.client
