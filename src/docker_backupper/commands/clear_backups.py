@@ -1,5 +1,4 @@
 from datetime import date
-from pathlib import Path
 
 import click
 from tqdm import tqdm
@@ -36,7 +35,7 @@ def build_cleaners(*, ftp: bool, rsync: bool) -> list[tuple[str, CleanerInstance
 
     local_cleaner = LocalCleaner(app, app.config)
     for path in local_paths:
-        local_cleaner.add_path(str(Path(path).expanduser()))
+        local_cleaner.add_path(path)
     cleaners.append(("local", local_cleaner))
 
     if ftp:

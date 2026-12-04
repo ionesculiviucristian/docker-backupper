@@ -10,6 +10,9 @@ class LocalCleaner(Cleaner[Config]):
     def subject(self) -> str:
         return "local"
 
+    def add_path(self, path: str, retention_days: int | None = None) -> None:
+        super().add_path(str(Path(path).expanduser()), retention_days)
+
     def _list_folders(self, path: str) -> list[str]:
         base_path = Path(path)
 
