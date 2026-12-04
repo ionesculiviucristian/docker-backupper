@@ -54,7 +54,17 @@ Anything left out falls back to the defaults in `src/docker_backupper/config.py`
 ```
 
 Commands: `backup`, `mysql`, `postgres`, `mongo`, `redis`, `gitlab`, `minio`, `rabbitmq`, `mount`,
-`ftp-backup`, `rsync-backup`, `prune`, `clear-mattermost-messages`.
+`ftp-backup`, `rsync-backup`, `clear-backups`, `prune`, `clear-mattermost-messages`.
+
+`clear-backups` removes one whole backup day, after listing what it found and asking for
+confirmation:
+
+```bash
+./run.sh clear-backups --date today            # local storage
+./run.sh clear-backups --date 2026-12-04       # a specific day
+./run.sh clear-backups --date today --ftp --rsync
+./run.sh clear-backups --date today --yes      # no prompt, for scripts
+```
 
 Every backup command takes the same flags:
 

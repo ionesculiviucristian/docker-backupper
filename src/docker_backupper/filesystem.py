@@ -8,6 +8,10 @@ def create_tar_gz(archive_path: str, source: str, arcname: str) -> None:
         tar.add(source, arcname=arcname)
 
 
+def directory_size(path: str) -> int:
+    return sum(entry.stat().st_size for entry in Path(path).rglob("*") if entry.is_file())
+
+
 def remove_path(path: str) -> None:
     target = Path(path)
 

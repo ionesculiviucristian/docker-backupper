@@ -46,6 +46,25 @@ class Cleaner[TypeConfigCleaner: TypeConfigRetention](ABC):
         for path, retention_days in self.paths:
             self.__remove_backups(path, retention_days)
 
+    def find_date_folders(self, folder_date: date) -> list[str]:
+        folder_name = folder_date.isoformat()
+
+        return [f"{path}/{folder_name}" for path, _ in self.paths if folder_name in self._list_folders(path)]
+
+    def remove_folders(self, folders: list[str]) -> None:
+        for folder in folders:
+            try:
+                self._remove_folder(folder)
+                self.app.notify_manager.send_success(
+                    f"{folder}: removed successfully",
+                    padded=True,
+                )
+            except Exception as ex:
+                self.app.notify_manager.send_error(
+                    f"{folder}: {ex!s}",
+                    padded=True,
+                )
+
     def get_removable_folders(self, path: str, folders: list[str], retention_days: int) -> list[str]:
         removable_folders: list[str] = []
 
@@ -78,15 +97,4 @@ class Cleaner[TypeConfigCleaner: TypeConfigRetention](ABC):
             padded=True,
         )
 
-        for removable_path in removable_paths:
-            try:
-                self._remove_folder(removable_path)
-                self.app.notify_manager.send_success(
-                    f"{removable_path}: removed successfully",
-                    padded=True,
-                )
-            except Exception as ex:
-                self.app.notify_manager.send_error(
-                    f"{removable_path}: {ex!s}",
-                    padded=True,
-                )
+        self.remove_folders(removable_paths)

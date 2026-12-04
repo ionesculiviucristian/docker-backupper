@@ -1,4 +1,5 @@
 from .backup import backup
+from .clear_backups import clear_backups
 from .clear_mattermost_messages import clear_mattermost_messages
 from .ftp_backup import ftp_backup
 from .gitlab import gitlab
@@ -17,6 +18,7 @@ from .run_rsync_cleaner import run_rsync_cleaner
 
 __all__ = [
     "backup",
+    "clear_backups",
     "clear_mattermost_messages",
     "ftp_backup",
     "gitlab",

@@ -2,6 +2,7 @@ import click
 
 from docker_backupper.commands import (
     backup,
+    clear_backups,
     clear_mattermost_messages,
     gitlab,
     minio,
@@ -55,6 +56,7 @@ cli.add_command(rabbitmq)
 cli.add_command(mount)
 
 # Notifiers
+cli.add_command(clear_backups)
 cli.add_command(clear_mattermost_messages)
 
 if __name__ == "__main__":
