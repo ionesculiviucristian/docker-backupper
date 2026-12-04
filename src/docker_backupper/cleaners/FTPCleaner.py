@@ -1,13 +1,13 @@
 from docker_backupper.App import App
 from docker_backupper.cleaners.Cleaner import Cleaner
 from docker_backupper.mirrors.FTP import FTP
-from docker_backupper.typehints import TypeConfigMirrorFTP
+from docker_backupper.models import FTPMirrorConfig
 
 
-class FTPCleaner(Cleaner[TypeConfigMirrorFTP]):
+class FTPCleaner(Cleaner[FTPMirrorConfig]):
     ftp: FTP
 
-    def __init__(self, app: App, config: TypeConfigMirrorFTP) -> None:
+    def __init__(self, app: App, config: FTPMirrorConfig) -> None:
         super().__init__(app, config)
         self.ftp = FTP(self.app, self.config)
         self.ftp.connect()

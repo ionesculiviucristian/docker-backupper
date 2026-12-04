@@ -9,13 +9,13 @@ class TypeConstructorHelpersParam(TypedDict):
     get_external_ip: Callable[[], tuple[str, str]]
 
 
-class Notifier[TypeConfigNotifier](ABC):
-    config: TypeConfigNotifier
+class Notifier[NotifierConfigT](ABC):
+    config: NotifierConfigT
     log_manager: LogManager
 
     def __init__(
         self,
-        config: TypeConfigNotifier,
+        config: NotifierConfigT,
         log_manager: LogManager,
         helpers: TypeConstructorHelpersParam,
     ) -> None:

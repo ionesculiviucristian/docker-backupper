@@ -1,12 +1,12 @@
 from abc import ABC, abstractmethod
 
-from docker_backupper.typehints import TypeConfig
+from docker_backupper.models import Config
 
 
 class Logger(ABC):
-    config: TypeConfig
+    config: Config
 
-    def __init__(self, config: TypeConfig) -> None:
+    def __init__(self, config: Config) -> None:
         self.config = config
 
     @abstractmethod

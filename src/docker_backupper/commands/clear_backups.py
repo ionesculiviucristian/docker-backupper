@@ -29,8 +29,8 @@ def parse_backup_date(value: str) -> date:
 
 def build_cleaners(*, ftp: bool, rsync: bool) -> list[tuple[str, CleanerInstance]]:
     backuppers = [backupper(app) for backupper in BACKUPPERS]
-    local_paths = dict.fromkeys(backupper.config["local_storage_path"] for backupper in backuppers)
-    mirror_paths = dict.fromkeys(backupper.config["mirror_storage_path"] for backupper in backuppers)
+    local_paths = dict.fromkeys(backupper.config.local_storage_path for backupper in backuppers)
+    mirror_paths = dict.fromkeys(backupper.config.mirror_storage_path for backupper in backuppers)
 
     cleaners: list[tuple[str, CleanerInstance]] = []
 
@@ -40,18 +40,18 @@ def build_cleaners(*, ftp: bool, rsync: bool) -> list[tuple[str, CleanerInstance
     cleaners.append(("local", local_cleaner))
 
     if ftp:
-        for ftp_mirror in app.config["mirrors"]["ftp"]:
+        for ftp_mirror in app.config.mirrors.ftp:
             ftp_cleaner = FTPCleaner(app, ftp_mirror)
             for path in mirror_paths:
-                ftp_cleaner.add_path(f"{ftp_mirror['storage_path']}/{path}")
-            cleaners.append((f"{ftp_mirror['host']} FTP mirror", ftp_cleaner))
+                ftp_cleaner.add_path(f"{ftp_mirror.storage_path}/{path}")
+            cleaners.append((f"{ftp_mirror.host} FTP mirror", ftp_cleaner))
 
     if rsync:
-        for rsync_mirror in app.config["mirrors"]["rsync"]:
+        for rsync_mirror in app.config.mirrors.rsync:
             rsync_cleaner = RSyncCleaner(app, rsync_mirror)
             for path in mirror_paths:
-                rsync_cleaner.add_path(f"{rsync_mirror['storage_path']}/{path}")
-            cleaners.append((f"{rsync_mirror['host']} RSync mirror", rsync_cleaner))
+                rsync_cleaner.add_path(f"{rsync_mirror.storage_path}/{path}")
+            cleaners.append((f"{rsync_mirror.host} RSync mirror", rsync_cleaner))
 
     return cleaners
 

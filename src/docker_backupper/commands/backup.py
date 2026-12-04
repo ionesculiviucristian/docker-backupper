@@ -37,13 +37,13 @@ def backup(
         backuppers = [backupper(app) for backupper in BACKUPPERS]
 
         if clean_only:
-            return run_local_cleaner([backupper.config["local_storage_path"] for backupper in backuppers])
+            return run_local_cleaner([backupper.config.local_storage_path for backupper in backuppers])
 
         if ftp_clean_only:
-            return run_ftp_cleaner([backupper.config["mirror_storage_path"] for backupper in backuppers])
+            return run_ftp_cleaner([backupper.config.mirror_storage_path for backupper in backuppers])
 
         if rsync_clean_only:
-            return run_rsync_cleaner([backupper.config["mirror_storage_path"] for backupper in backuppers])
+            return run_rsync_cleaner([backupper.config.mirror_storage_path for backupper in backuppers])
 
         if not ftp_only and not rsync_only:
             for backupper in backuppers:
@@ -51,7 +51,7 @@ def backup(
                     app.notify_manager.send_warning(f"Backing up {backupper.subject} is disabled")
                     continue
                 if backupper.backup():
-                    cleaner_paths.append(backupper.config["local_storage_path"])
+                    cleaner_paths.append(backupper.config.local_storage_path)
 
         if ftp or ftp_only:
             ftp_cleaner_paths = ftp_backup()

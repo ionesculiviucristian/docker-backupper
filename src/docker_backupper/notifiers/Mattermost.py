@@ -8,8 +8,8 @@ import requests
 
 from docker_backupper.config import REQUEST_TIMEOUT_SECONDS
 from docker_backupper.loggers.LogManager import LogManager
+from docker_backupper.models import MattermostConfig
 from docker_backupper.notifiers.Notifier import Notifier, TypeConstructorHelpersParam
-from docker_backupper.typehints import TypeConfigNotifierMattermost
 
 
 class TypeMattermostPost(TypedDict):
@@ -21,12 +21,12 @@ class TypeClearMessagesReturn(TypedDict):
     succeeded: int
 
 
-class Mattermost(Notifier[TypeConfigNotifierMattermost]):
+class Mattermost(Notifier[MattermostConfig]):
     deletable_posts: list[str]
 
     def __init__(
         self,
-        config: TypeConfigNotifierMattermost,
+        config: MattermostConfig,
         log_manager: LogManager,
         helpers: TypeConstructorHelpersParam,
     ) -> None:
@@ -53,7 +53,7 @@ class Mattermost(Notifier[TypeConfigNotifierMattermost]):
 
             for deletable_post in self.deletable_posts:
                 response = requests.delete(
-                    f"{self.config['api_url']}/posts/{deletable_post}",
+                    f"{self.config.api_url}/posts/{deletable_post}",
                     headers=self.__get_headers(),
                     timeout=REQUEST_TIMEOUT_SECONDS,
                 )
@@ -75,17 +75,17 @@ class Mattermost(Notifier[TypeConfigNotifierMattermost]):
 
     def send_log_file(self, path: str, /) -> bool:
         try:
-            data = {"channel_id": self.config["channel"]}
+            data = {"channel_id": self.config.channel}
 
             headers = {
-                "Authorization": f"Bearer {self.config['token']}",
+                "Authorization": f"Bearer {self.config.token}",
             }
 
             with Path(path).open("rb") as stream:
                 files = {"files": ("report.txt", stream)}
 
                 response = requests.post(
-                    f"{self.config['api_url']}/files",
+                    f"{self.config.api_url}/files",
                     headers=headers,
                     files=files,
                     data=data,
@@ -97,12 +97,12 @@ class Mattermost(Notifier[TypeConfigNotifierMattermost]):
                 file_id = file_info["file_infos"][0]["id"]
 
                 payload: dict[str, str | list[str]] = {
-                    "channel_id": self.config["channel"],
+                    "channel_id": self.config.channel,
                     "file_ids": [file_id],
                 }
 
                 response = requests.post(
-                    f"{self.config['api_url']}/posts",
+                    f"{self.config.api_url}/posts",
                     headers=headers,
                     json=payload,
                     timeout=REQUEST_TIMEOUT_SECONDS,
@@ -117,12 +117,12 @@ class Mattermost(Notifier[TypeConfigNotifierMattermost]):
     def send_message(self, message: str) -> bool:
         try:
             payload = {
-                "channel_id": self.config["channel"],
+                "channel_id": self.config.channel,
                 "message": message,
             }
 
             response = requests.post(
-                f"{self.config['api_url']}/posts",
+                f"{self.config.api_url}/posts",
                 data=json.dumps(payload),
                 headers=self.__get_headers(),
                 timeout=REQUEST_TIMEOUT_SECONDS,
@@ -137,13 +137,13 @@ class Mattermost(Notifier[TypeConfigNotifierMattermost]):
 
     def __get_headers(self) -> Mapping[str, str]:
         return {
-            "Authorization": f"Bearer {self.config['token']}",
+            "Authorization": f"Bearer {self.config.token}",
             "Content-Type": "application/json",
         }
 
     def __get_posts(self, page: int = 0, per_page: int = 100) -> Mapping[str, TypeMattermostPost]:
         response = requests.get(
-            f"{self.config['api_url']}/channels/{self.config['channel']}/posts?page={page}&per_page={per_page}",
+            f"{self.config.api_url}/channels/{self.config.channel}/posts?page={page}&per_page={per_page}",
             headers=self.__get_headers(),
             timeout=REQUEST_TIMEOUT_SECONDS,
         )
@@ -154,4 +154,4 @@ class Mattermost(Notifier[TypeConfigNotifierMattermost]):
     def __is_post_deletable(self, created_at: int) -> bool:
         now = int(time.time() * 1000)
         post_age = (now - created_at) / (24 * 60 * 60 * 1000)
-        return post_age > self.config["retention_days"]
+        return post_age > self.config.retention_days

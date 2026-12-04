@@ -6,7 +6,7 @@ from docker_backupper.backuppers.services.GitLab import GitLab
 from docker_backupper.commands.run_ftp_cleaner import run_ftp_cleaner
 from docker_backupper.commands.run_local_cleaner import run_local_cleaner
 from docker_backupper.commands.run_rsync_cleaner import run_rsync_cleaner
-from docker_backupper.typehints import TypeConfigContainerGitlab
+from docker_backupper.models import GitLabContainerConfig
 
 
 @click.command()
@@ -29,14 +29,14 @@ def gitlab(
 ) -> None:
     if clean_only or ftp_clean_only or rsync_clean_only:
         if clean_only:
-            run_local_cleaner([GitLab(app).config["local_storage_path"]])
+            run_local_cleaner([GitLab(app).config.local_storage_path])
         if ftp_clean_only:
-            run_ftp_cleaner([GitLab(app).config["mirror_storage_path"]])
+            run_ftp_cleaner([GitLab(app).config.mirror_storage_path])
         if rsync_clean_only:
-            run_rsync_cleaner([GitLab(app).config["mirror_storage_path"]])
+            run_rsync_cleaner([GitLab(app).config.mirror_storage_path])
         return None
 
-    return Backupper[TypeConfigContainerGitlab].run_backupper(
+    return Backupper[GitLabContainerConfig].run_backupper(
         app,
         ftp_only=ftp_only,
         ftp=ftp,

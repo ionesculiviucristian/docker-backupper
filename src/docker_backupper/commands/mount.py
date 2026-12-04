@@ -31,11 +31,11 @@ def mount(
 ) -> None:
     if clean_only or ftp_clean_only or rsync_clean_only:
         if clean_only:
-            run_local_cleaner([Bind(app).config["local_storage_path"]])
+            run_local_cleaner([Bind(app).config.local_storage_path])
         if ftp_clean_only:
-            run_ftp_cleaner([Bind(app).config["mirror_storage_path"]])
+            run_ftp_cleaner([Bind(app).config.mirror_storage_path])
         if rsync_clean_only:
-            run_rsync_cleaner([Bind(app).config["mirror_storage_path"]])
+            run_rsync_cleaner([Bind(app).config.mirror_storage_path])
         return None
 
     return Backupper[Never].run_backupper(

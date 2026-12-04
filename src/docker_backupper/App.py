@@ -12,15 +12,15 @@ import requests
 from docker_backupper.config import REQUEST_TIMEOUT_SECONDS, config
 from docker_backupper.datetimes import local_now
 from docker_backupper.loggers.LogManager import LogManager
+from docker_backupper.models import Config
 from docker_backupper.notifiers.NotifyManager import NotifyManager
-from docker_backupper.typehints import TypeConfig
 
 COMMAND_NOT_EXECUTED_CODE = 127
 
 
 class App:
     backup_prefix: str
-    config: TypeConfig
+    config: Config
 
     def __init__(self) -> None:
         self.backup_prefix = f"{int(time.time())}_{local_now().strftime('%Y_%m_%d')}"

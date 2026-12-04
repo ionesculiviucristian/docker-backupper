@@ -2,11 +2,11 @@ import smtplib
 from email.message import EmailMessage
 from pathlib import Path
 
+from docker_backupper.models import EmailConfig
 from docker_backupper.notifiers.Notifier import Notifier
-from docker_backupper.typehints import TypeConfigNotifierEmail
 
 
-class Email(Notifier[TypeConfigNotifierEmail]):
+class Email(Notifier[EmailConfig]):
     def send_log_file(self, path: str, /) -> bool:
         log_path = Path(path)
 
@@ -38,20 +38,20 @@ class Email(Notifier[TypeConfigNotifierEmail]):
 
         message = EmailMessage()
         message["Subject"] = f"{subject} on {hostname} {external_ip}"
-        message["From"] = self.config["from_"]
-        message["To"] = ", ".join(self.config["recipients"])
+        message["From"] = self.config.from_
+        message["To"] = ", ".join(self.config.recipients)
 
         return message
 
     def __send(self, message: EmailMessage) -> bool:
         try:
             with smtplib.SMTP_SSL(
-                self.config["smtp"]["host"],
-                self.config["smtp"]["port"],
+                self.config.smtp.host,
+                self.config.smtp.port,
             ) as smtp:
                 smtp.login(
-                    self.config["smtp"]["username"],
-                    self.config["smtp"]["password"],
+                    self.config.smtp.username,
+                    self.config.smtp.password,
                 )
                 smtp.send_message(message)
         except Exception:

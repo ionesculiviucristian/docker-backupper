@@ -1,13 +1,13 @@
 from docker_backupper.App import App
 from docker_backupper.cleaners.Cleaner import Cleaner
 from docker_backupper.mirrors.RSync import RSync
-from docker_backupper.typehints import TypeConfigMirrorRSync
+from docker_backupper.models import RSyncMirrorConfig
 
 
-class RSyncCleaner(Cleaner[TypeConfigMirrorRSync]):
+class RSyncCleaner(Cleaner[RSyncMirrorConfig]):
     rsync: RSync
 
-    def __init__(self, app: App, config: TypeConfigMirrorRSync) -> None:
+    def __init__(self, app: App, config: RSyncMirrorConfig) -> None:
         super().__init__(app, config)
         self.rsync = RSync(self.app, self.config)
 

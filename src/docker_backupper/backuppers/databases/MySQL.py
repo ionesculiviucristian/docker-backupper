@@ -7,12 +7,12 @@ from docker_backupper.exceptions import (
     ContainerDumpError,
     DatabaseListError,
 )
-from docker_backupper.typehints import TypeConfigContainerMysql, TypeConfigContainerTypeName
+from docker_backupper.models import ContainerTypeName, MysqlContainerConfig
 
 
-class MySQL(DatabaseBackupper[TypeConfigContainerMysql]):
+class MySQL(DatabaseBackupper[MysqlContainerConfig]):
     @property
-    def _type(self) -> TypeConfigContainerTypeName:
+    def _type(self) -> ContainerTypeName:
         return "mysql"
 
     @property
@@ -21,12 +21,12 @@ class MySQL(DatabaseBackupper[TypeConfigContainerMysql]):
 
     def _dump_database(
         self,
-        container: TypeConfigContainerMysql,
+        container: MysqlContainerConfig,
         docker_container: Container,
         database: str,
         path: str,
     ) -> None:
-        backup_file = f"{self.app.backup_prefix}_{container['name']}_{database}.sql.gz"
+        backup_file = f"{self.app.backup_prefix}_{container.name}_{database}.sql.gz"
         container_backup_file_path = f"/tmp/{backup_file}"
 
         command = f"""
@@ -55,20 +55,20 @@ class MySQL(DatabaseBackupper[TypeConfigContainerMysql]):
             environment=self.__credentials(container),
         )
         if exit_code != 0:
-            raise ContainerDumpError(container["name"], f"{database} database")
+            raise ContainerDumpError(container.name, f"{database} database")
 
         try:
             docker.copy_from_container(docker_container, container_backup_file_path, path)
         except Exception as ex:
-            raise ContainerCopyError(container["name"], f"{database} database", path, str(ex)) from ex
+            raise ContainerCopyError(container.name, f"{database} database", path, str(ex)) from ex
 
         exit_code, _ = docker.container_exec(docker_container, f'rm -f "{container_backup_file_path}"')
         if exit_code != 0:
             self.app.log_manager.warning(
-                f"Unable to remove {container_backup_file_path} file from {container['name']} container"
+                f"Unable to remove {container_backup_file_path} file from {container.name} container"
             )
 
-    def _list_databases(self, container: TypeConfigContainerMysql, docker_container: Container) -> list[str]:
+    def _list_databases(self, container: MysqlContainerConfig, docker_container: Container) -> list[str]:
         command = """
         bash -c '
             set -euo pipefail;
@@ -104,8 +104,8 @@ class MySQL(DatabaseBackupper[TypeConfigContainerMysql]):
         ]
 
     @staticmethod
-    def __credentials(container: TypeConfigContainerMysql) -> dict[str, str]:
+    def __credentials(container: MysqlContainerConfig) -> dict[str, str]:
         return {
-            "MYSQL_USERNAME": container["config"]["username"],
-            "MYSQL_PASSWORD": container["config"]["password"],
+            "MYSQL_USERNAME": container.config.username,
+            "MYSQL_PASSWORD": container.config.password,
         }

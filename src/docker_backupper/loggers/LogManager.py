@@ -1,15 +1,15 @@
 import logging
 
 from docker_backupper.loggers.FileLogger import FileLogger
-from docker_backupper.typehints import TypeConfig
+from docker_backupper.models import Config
 
 
 class LogManager:
-    config: TypeConfig
+    config: Config
     file_logger: FileLogger
     has_errors: bool
 
-    def __init__(self, config: TypeConfig) -> None:
+    def __init__(self, config: Config) -> None:
         self.config = config
         self.file_logger = FileLogger(self.config)
         self.has_errors = False

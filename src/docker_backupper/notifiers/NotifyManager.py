@@ -2,10 +2,10 @@ import logging
 from typing import Literal
 
 from docker_backupper.loggers.LogManager import LogManager
+from docker_backupper.models import Config
 from docker_backupper.notifiers.Email import Email
 from docker_backupper.notifiers.Mattermost import Mattermost
 from docker_backupper.notifiers.Notifier import TypeConstructorHelpersParam
-from docker_backupper.typehints import TypeConfig
 
 type TypeNotificationKind = Literal["action", "cleanup", "connect", "error", "info", "success", "time", "warning"]
 
@@ -24,7 +24,7 @@ NOTIFICATIONS: dict[TypeNotificationKind, tuple[str, int]] = {
 class NotifyManager:
     padding_symbol: str = "• "
 
-    config: TypeConfig
+    config: Config
     log_manager: LogManager
     helpers: TypeConstructorHelpersParam
 
@@ -33,7 +33,7 @@ class NotifyManager:
 
     def __init__(
         self,
-        config: TypeConfig,
+        config: Config,
         log_manager: LogManager,
         helpers: TypeConstructorHelpersParam,
     ) -> None:
@@ -41,9 +41,9 @@ class NotifyManager:
         self.helpers = helpers
         self.log_manager = log_manager
 
-        self.email = Email(self.config["notifiers"]["email"], self.log_manager, self.helpers)
+        self.email = Email(self.config.notifiers.email, self.log_manager, self.helpers)
         self.mattermost = Mattermost(
-            self.config["notifiers"]["mattermost"],
+            self.config.notifiers.mattermost,
             self.log_manager,
             self.helpers,
         )
@@ -73,9 +73,9 @@ class NotifyManager:
         self.__notify("warning", message, padded=padded)
 
     def send_log_file(self) -> None:
-        if self.config["notifiers"]["mattermost"]["active"]:
+        if self.config.notifiers.mattermost.active:
             self.mattermost.send_log_file(self.log_manager.file_logger.log_path)
-        if self.config["notifiers"]["email"]["active"] and self.log_manager.has_errors:
+        if self.config.notifiers.email.active and self.log_manager.has_errors:
             self.email.send_log_file(self.log_manager.file_logger.log_path)
 
     def __notify(self, kind: TypeNotificationKind, message: str, *, padded: bool) -> None:
@@ -85,7 +85,7 @@ class NotifyManager:
         self.__send(f"{self.padding_symbol if padded else ''}{symbol} {message}", log_level)
 
     def __send(self, message: str, log_level: int = logging.NOTSET) -> None:
-        if self.config["notifiers"]["mattermost"]["active"]:
+        if self.config.notifiers.mattermost.active:
             self.mattermost.send_message(message)
-        if self.config["notifiers"]["email"]["active"] and log_level == logging.ERROR:
+        if self.config.notifiers.email.active and log_level == logging.ERROR:
             self.email.send_message(message)

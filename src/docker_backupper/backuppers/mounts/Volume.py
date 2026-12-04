@@ -3,7 +3,7 @@ from typing import Never, TypedDict
 
 from docker.models.containers import Container
 
-from docker_backupper.backuppers.Backupper import Backupper, TypeBackupperConfigProperty
+from docker_backupper.backuppers.Backupper import Backupper, BackupperStorageConfig
 from docker_backupper.backuppers.Docker import TypeDockerMount, docker
 
 
@@ -18,18 +18,18 @@ class Volume(Backupper[Never]):
         return None
 
     @property
-    def config(self) -> TypeBackupperConfigProperty:
-        return {
-            "local_storage_path": self.app.config["mounts"]["storage_path"],
-            "mirror_storage_path": "mounts",
-        }
+    def config(self) -> BackupperStorageConfig:
+        return BackupperStorageConfig(
+            local_storage_path=self.app.config.mounts.storage_path,
+            mirror_storage_path="mounts",
+        )
 
     @property
     def subject(self) -> str:
         return "Docker volume mounts"
 
     def is_backup_disabled(self) -> bool:
-        return len(self.app.config["mounts"]["volumes"]) == 0
+        return len(self.app.config.mounts.volumes) == 0
 
     def backup(self) -> bool:
         if self.is_backup_disabled():
@@ -40,7 +40,7 @@ class Volume(Backupper[Never]):
 
         has_errors = False
 
-        backup_path = self.app.generate_backup_path(self.app.config["mounts"]["storage_path"])
+        backup_path = self.app.generate_backup_path(self.app.config.mounts.storage_path)
 
         try:
             Path(backup_path).mkdir(parents=True, exist_ok=True)
@@ -50,7 +50,7 @@ class Volume(Backupper[Never]):
 
         self.app.notify_manager.send_action(f"Backing up {self.subject} to {backup_path}")
 
-        for volume in self.app.config["mounts"]["volumes"]:
+        for volume in self.app.config.mounts.volumes:
             result = docker.find_volume(volume)
 
             if not result:

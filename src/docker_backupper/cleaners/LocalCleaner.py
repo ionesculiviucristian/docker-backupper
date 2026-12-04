@@ -2,10 +2,10 @@ from pathlib import Path
 
 from docker_backupper.cleaners.Cleaner import Cleaner
 from docker_backupper.filesystem import remove_path
-from docker_backupper.typehints import TypeConfig
+from docker_backupper.models import Config
 
 
-class LocalCleaner(Cleaner[TypeConfig]):
+class LocalCleaner(Cleaner[Config]):
     @property
     def subject(self) -> str:
         return "local"

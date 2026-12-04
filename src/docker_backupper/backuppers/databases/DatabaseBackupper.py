@@ -3,10 +3,10 @@ from abc import abstractmethod
 from docker.models.containers import Container
 
 from docker_backupper.backuppers.ContainerBackupper import ContainerBackupper
-from docker_backupper.typehints import TypeConfigContainer
+from docker_backupper.models import ContainerConfig
 
 
-class DatabaseBackupper[T: TypeConfigContainer](ContainerBackupper[T]):
+class DatabaseBackupper[T: ContainerConfig](ContainerBackupper[T]):
     @abstractmethod
     def _list_databases(self, container: T, docker_container: Container) -> list[str]:
         pass
@@ -25,13 +25,13 @@ class DatabaseBackupper[T: TypeConfigContainer](ContainerBackupper[T]):
 
             if len(databases) == 0:
                 self.app.notify_manager.send_warning(
-                    f"No databases found in {container['name']} container",
+                    f"No databases found in {container.name} container",
                     padded=True,
                 )
                 return False
 
             self.app.notify_manager.send_info(
-                f"Found {len(databases)} databases in {container['name']} container",
+                f"Found {len(databases)} databases in {container.name} container",
                 padded=True,
             )
 

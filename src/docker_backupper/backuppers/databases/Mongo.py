@@ -7,12 +7,12 @@ from docker_backupper.exceptions import (
     ContainerDumpError,
     DatabaseListError,
 )
-from docker_backupper.typehints import TypeConfigContainerMongo, TypeConfigContainerTypeName
+from docker_backupper.models import ContainerTypeName, MongoContainerConfig
 
 
-class Mongo(DatabaseBackupper[TypeConfigContainerMongo]):
+class Mongo(DatabaseBackupper[MongoContainerConfig]):
     @property
-    def _type(self) -> TypeConfigContainerTypeName:
+    def _type(self) -> ContainerTypeName:
         return "mongo"
 
     @property
@@ -21,12 +21,12 @@ class Mongo(DatabaseBackupper[TypeConfigContainerMongo]):
 
     def _dump_database(
         self,
-        container: TypeConfigContainerMongo,
+        container: MongoContainerConfig,
         docker_container: Container,
         database: str,
         path: str,
     ) -> None:
-        backup_file = f"{self.app.backup_prefix}_{container['name']}_{database}.gz.bin"
+        backup_file = f"{self.app.backup_prefix}_{container.name}_{database}.gz.bin"
         container_backup_file_path = f"/tmp/{backup_file}"
 
         command = f"""
@@ -49,20 +49,20 @@ class Mongo(DatabaseBackupper[TypeConfigContainerMongo]):
             environment=self.__credentials(container),
         )
         if exit_code != 0:
-            raise ContainerDumpError(container["name"], f"{database} database")
+            raise ContainerDumpError(container.name, f"{database} database")
 
         try:
             docker.copy_from_container(docker_container, container_backup_file_path, path)
         except Exception as ex:
-            raise ContainerCopyError(container["name"], f"{database} database", path, str(ex)) from ex
+            raise ContainerCopyError(container.name, f"{database} database", path, str(ex)) from ex
 
         exit_code, _ = docker.container_exec(docker_container, f'rm -f "{container_backup_file_path}"')
         if exit_code != 0:
             self.app.log_manager.warning(
-                f"Unable to remove {container_backup_file_path} file from {container['name']} container"
+                f"Unable to remove {container_backup_file_path} file from {container.name} container"
             )
 
-    def _list_databases(self, container: TypeConfigContainerMongo, docker_container: Container) -> list[str]:
+    def _list_databases(self, container: MongoContainerConfig, docker_container: Container) -> list[str]:
         command = """
         bash -c '
             set -euo pipefail;
@@ -95,8 +95,8 @@ class Mongo(DatabaseBackupper[TypeConfigContainerMongo]):
         ]
 
     @staticmethod
-    def __credentials(container: TypeConfigContainerMongo) -> dict[str, str]:
+    def __credentials(container: MongoContainerConfig) -> dict[str, str]:
         return {
-            "MONGO_USERNAME": container["config"]["username"],
-            "MONGO_PASSWORD": container["config"]["password"],
+            "MONGO_USERNAME": container.config.username,
+            "MONGO_PASSWORD": container.config.password,
         }

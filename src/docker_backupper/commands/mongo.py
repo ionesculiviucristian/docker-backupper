@@ -6,7 +6,7 @@ from docker_backupper.backuppers.databases.Mongo import Mongo
 from docker_backupper.commands.run_ftp_cleaner import run_ftp_cleaner
 from docker_backupper.commands.run_local_cleaner import run_local_cleaner
 from docker_backupper.commands.run_rsync_cleaner import run_rsync_cleaner
-from docker_backupper.typehints import TypeConfigContainerMongo
+from docker_backupper.models import MongoContainerConfig
 
 
 @click.command()
@@ -29,14 +29,14 @@ def mongo(
 ) -> None:
     if clean_only or ftp_clean_only or rsync_clean_only:
         if clean_only:
-            run_local_cleaner([Mongo(app).config["local_storage_path"]])
+            run_local_cleaner([Mongo(app).config.local_storage_path])
         if ftp_clean_only:
-            run_ftp_cleaner([Mongo(app).config["mirror_storage_path"]])
+            run_ftp_cleaner([Mongo(app).config.mirror_storage_path])
         if rsync_clean_only:
-            run_rsync_cleaner([Mongo(app).config["mirror_storage_path"]])
+            run_rsync_cleaner([Mongo(app).config.mirror_storage_path])
         return None
 
-    return Backupper[TypeConfigContainerMongo].run_backupper(
+    return Backupper[MongoContainerConfig].run_backupper(
         app,
         ftp_only=ftp_only,
         ftp=ftp,

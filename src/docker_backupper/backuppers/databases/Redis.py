@@ -8,12 +8,12 @@ from docker_backupper.exceptions import (
     ContainerSaveError,
 )
 from docker_backupper.filesystem import create_tar_gz, remove_path
-from docker_backupper.typehints import TypeConfigContainerRedis, TypeConfigContainerTypeName
+from docker_backupper.models import ContainerTypeName, RedisContainerConfig
 
 
-class Redis(ContainerBackupper[TypeConfigContainerRedis]):
+class Redis(ContainerBackupper[RedisContainerConfig]):
     @property
-    def _type(self) -> TypeConfigContainerTypeName:
+    def _type(self) -> ContainerTypeName:
         return "redis"
 
     @property
@@ -22,7 +22,7 @@ class Redis(ContainerBackupper[TypeConfigContainerRedis]):
 
     def backup(self) -> bool:
         def callback(
-            container: TypeConfigContainerRedis,
+            container: RedisContainerConfig,
             docker_container: Container,
             backup_path: str,
         ) -> bool:
@@ -31,13 +31,13 @@ class Redis(ContainerBackupper[TypeConfigContainerRedis]):
             try:
                 self.__export_container_database(container, docker_container, backup_path)
                 self.app.notify_manager.send_success(
-                    f"{container['name']}: backed up successfully",
+                    f"{container.name}: backed up successfully",
                     padded=True,
                 )
             except Exception as ex:
                 has_errors = True
                 self.app.notify_manager.send_error(
-                    f"{container['name']}: {self.app.get_exception_trace(ex)}",
+                    f"{container.name}: {self.app.get_exception_trace(ex)}",
                     padded=True,
                 )
 
@@ -47,11 +47,11 @@ class Redis(ContainerBackupper[TypeConfigContainerRedis]):
 
     def __export_container_database(
         self,
-        container: TypeConfigContainerRedis,
+        container: RedisContainerConfig,
         docker_container: Container,
         path: str,
     ) -> None:
-        backup_file = f"{self.app.backup_prefix}_{container['name']}_data.tar.gz"
+        backup_file = f"{self.app.backup_prefix}_{container.name}_data.tar.gz"
 
         command = """
         sh -c '
@@ -63,16 +63,16 @@ class Redis(ContainerBackupper[TypeConfigContainerRedis]):
         exit_code, output = docker.container_exec(
             docker_container,
             command,
-            environment={"REDISCLI_AUTH": container["config"]["password"]},
+            environment={"REDISCLI_AUTH": container.config.password},
         )
 
         if exit_code != 0:
-            raise ContainerSaveError(container["name"], self.subject, output)
+            raise ContainerSaveError(container.name, self.subject, output)
 
         try:
             docker.copy_from_container(docker_container, "/data/dump.rdb", path)
         except Exception as ex:
-            raise ContainerCopyError(container["name"], self.subject, path, str(ex)) from ex
+            raise ContainerCopyError(container.name, self.subject, path, str(ex)) from ex
 
         dump_path = f"{path}/dump.rdb"
 

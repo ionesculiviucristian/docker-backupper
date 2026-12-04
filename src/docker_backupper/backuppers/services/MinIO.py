@@ -9,12 +9,12 @@ from docker_backupper.exceptions import (
     ContainerDumpError,
 )
 from docker_backupper.filesystem import create_tar_gz, remove_path
-from docker_backupper.typehints import TypeConfigContainerMinio, TypeConfigContainerTypeName
+from docker_backupper.models import ContainerTypeName, MinioContainerConfig
 
 
-class MinIO(ContainerBackupper[TypeConfigContainerMinio]):
+class MinIO(ContainerBackupper[MinioContainerConfig]):
     @property
-    def _type(self) -> TypeConfigContainerTypeName:
+    def _type(self) -> ContainerTypeName:
         return "minio"
 
     @property
@@ -23,7 +23,7 @@ class MinIO(ContainerBackupper[TypeConfigContainerMinio]):
 
     def backup(self) -> bool:
         def callback(
-            container: TypeConfigContainerMinio,
+            container: MinioContainerConfig,
             docker_container: Container,
             backup_path: str,
         ) -> bool:
@@ -34,13 +34,13 @@ class MinIO(ContainerBackupper[TypeConfigContainerMinio]):
 
             if buckets_count == 0:
                 self.app.notify_manager.send_warning(
-                    f"No buckets found in {container['name']} container",
+                    f"No buckets found in {container.name} container",
                     padded=True,
                 )
                 return False
 
             self.app.notify_manager.send_info(
-                f"Found {buckets_count} buckets in {container['name']} container",
+                f"Found {buckets_count} buckets in {container.name} container",
                 padded=True,
             )
 
@@ -64,12 +64,12 @@ class MinIO(ContainerBackupper[TypeConfigContainerMinio]):
 
     def __export_container_bucket(
         self,
-        container: TypeConfigContainerMinio,
+        container: MinioContainerConfig,
         docker_container: Container,
         bucket: str,
         path: str,
     ) -> None:
-        backup_file = f"{self.app.backup_prefix}_{container['name']}_{bucket}.tar.gz"
+        backup_file = f"{self.app.backup_prefix}_{container.name}_{bucket}.tar.gz"
         container_backup_file_path = f"/tmp/localminio_{bucket}"
 
         command = f"""
@@ -89,13 +89,13 @@ class MinIO(ContainerBackupper[TypeConfigContainerMinio]):
             environment=self.__credentials(container),
         )
         if exit_code != 0:
-            raise ContainerDumpError(container["name"], f"{bucket} bucket")
+            raise ContainerDumpError(container.name, f"{bucket} bucket")
 
         try:
             docker.copy_from_container(docker_container, container_backup_file_path, path)
         except Exception as ex:
             raise ContainerCopyError(
-                container["name"],
+                container.name,
                 f"{container_backup_file_path} bucket",
                 path,
                 str(ex),
@@ -104,7 +104,7 @@ class MinIO(ContainerBackupper[TypeConfigContainerMinio]):
         exit_code, _ = docker.container_exec(docker_container, f'rm -rf "{container_backup_file_path}"')
         if exit_code != 0:
             self.app.log_manager.warning(
-                f"Unable to remove {container_backup_file_path} file from {container['name']} container"
+                f"Unable to remove {container_backup_file_path} file from {container.name} container"
             )
 
         bucket_path = f"{path}/localminio_{bucket}"
@@ -119,7 +119,7 @@ class MinIO(ContainerBackupper[TypeConfigContainerMinio]):
         except OSError as ex:
             self.app.log_manager.warning(f"Unable to remove {bucket_path} folder: {ex!s}")
 
-    def __get_container_buckets(self, container: TypeConfigContainerMinio, docker_container: Container) -> list[str]:
+    def __get_container_buckets(self, container: MinioContainerConfig, docker_container: Container) -> list[str]:
         command = """
         bash -c '
             mc alias set localminio \
@@ -147,9 +147,9 @@ class MinIO(ContainerBackupper[TypeConfigContainerMinio]):
         return [b for b in (bucket.strip() for bucket in buckets) if b]
 
     @staticmethod
-    def __credentials(container: TypeConfigContainerMinio) -> dict[str, str]:
+    def __credentials(container: MinioContainerConfig) -> dict[str, str]:
         return {
-            "MINIO_URL": container["config"]["url"],
-            "MINIO_ACCESS_KEY": container["config"]["access_key"],
-            "MINIO_SECRET_KEY": container["config"]["secret_key"],
+            "MINIO_URL": container.config.url,
+            "MINIO_ACCESS_KEY": container.config.access_key,
+            "MINIO_SECRET_KEY": container.config.secret_key,
         }

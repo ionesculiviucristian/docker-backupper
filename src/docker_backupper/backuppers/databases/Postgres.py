@@ -7,12 +7,12 @@ from docker_backupper.exceptions import (
     ContainerDumpError,
     DatabaseListError,
 )
-from docker_backupper.typehints import TypeConfigContainerPostgres, TypeConfigContainerTypeName
+from docker_backupper.models import ContainerTypeName, PostgresContainerConfig
 
 
-class Postgres(DatabaseBackupper[TypeConfigContainerPostgres]):
+class Postgres(DatabaseBackupper[PostgresContainerConfig]):
     @property
-    def _type(self) -> TypeConfigContainerTypeName:
+    def _type(self) -> ContainerTypeName:
         return "postgres"
 
     @property
@@ -21,12 +21,12 @@ class Postgres(DatabaseBackupper[TypeConfigContainerPostgres]):
 
     def _dump_database(
         self,
-        container: TypeConfigContainerPostgres,
+        container: PostgresContainerConfig,
         docker_container: Container,
         database: str,
         path: str,
     ) -> None:
-        backup_file = f"{self.app.backup_prefix}_{container['name']}_{database}.sql.gz"
+        backup_file = f"{self.app.backup_prefix}_{container.name}_{database}.sql.gz"
         container_backup_file_path = f"/tmp/{backup_file}"
 
         command = f"""
@@ -51,22 +51,22 @@ class Postgres(DatabaseBackupper[TypeConfigContainerPostgres]):
         )
 
         if exit_code != 0:
-            raise ContainerDumpError(container["name"], f"{database} database", output)
+            raise ContainerDumpError(container.name, f"{database} database", output)
 
         try:
             docker.copy_from_container(docker_container, container_backup_file_path, path)
         except Exception as ex:
-            raise ContainerCopyError(container["name"], f"{database} database", path, str(ex)) from ex
+            raise ContainerCopyError(container.name, f"{database} database", path, str(ex)) from ex
 
         exit_code, output = docker.container_exec(docker_container, f'rm -f "{container_backup_file_path}"')
         if exit_code != 0:
             self.app.log_manager.warning(
-                f"Unable to remove {container_backup_file_path} file from {container['name']} container"
+                f"Unable to remove {container_backup_file_path} file from {container.name} container"
             )
 
     def _list_databases(
         self,
-        container: TypeConfigContainerPostgres,
+        container: PostgresContainerConfig,
         docker_container: Container,
     ) -> list[str]:
         command = """
@@ -92,8 +92,8 @@ class Postgres(DatabaseBackupper[TypeConfigContainerPostgres]):
         ]
 
     @staticmethod
-    def __credentials(container: TypeConfigContainerPostgres) -> dict[str, str]:
+    def __credentials(container: PostgresContainerConfig) -> dict[str, str]:
         return {
-            "PGUSER": container["config"]["username"],
-            "PGPASSWORD": container["config"]["password"],
+            "PGUSER": container.config.username,
+            "PGPASSWORD": container.config.password,
         }

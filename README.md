@@ -38,7 +38,7 @@ cp config.example.yml config.yml
 Then edit `config.yml`: it is read from the current directory if present, otherwise from the project
 root. `config.example.yml` documents every key by example - container names and credentials,
 per-type local storage paths, FTP and rsync mirrors with their own retention, mounts and notifiers.
-Anything left out falls back to the defaults in `src/docker_backupper/config.py`.
+Anything left out falls back to a default.
 
 ## Usage
 

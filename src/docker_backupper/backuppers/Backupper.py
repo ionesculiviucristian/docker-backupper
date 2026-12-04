@@ -1,7 +1,8 @@
 from abc import ABC, abstractmethod
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
-from typing import TypedDict, cast
+from typing import cast
 
 from docker.models.containers import Container
 
@@ -10,15 +11,16 @@ from docker_backupper.backuppers.Docker import docker
 from docker_backupper.mirrors.FTP import FTP
 from docker_backupper.mirrors.Mirror import Mirror
 from docker_backupper.mirrors.RSync import RSync
-from docker_backupper.typehints import TypeConfigContainer, TypeConfigMirrorFTP, TypeConfigMirrorRSync
+from docker_backupper.models import ContainerConfig, FTPMirrorConfig, RSyncMirrorConfig
 
 
-class TypeBackupperConfigProperty(TypedDict):
+@dataclass(frozen=True)
+class BackupperStorageConfig:
     local_storage_path: str
     mirror_storage_path: str
 
 
-class Backupper[T: TypeConfigContainer](ABC):
+class Backupper[T: ContainerConfig](ABC):
     app: App
     containers: list[T]
 
@@ -29,7 +31,7 @@ class Backupper[T: TypeConfigContainer](ABC):
 
     @property
     @abstractmethod
-    def config(self) -> TypeBackupperConfigProperty:
+    def config(self) -> BackupperStorageConfig:
         pass
 
     @property
@@ -45,7 +47,7 @@ class Backupper[T: TypeConfigContainer](ABC):
         self.app = app
         self.containers = cast(
             list[T],
-            [container for container in app.config["containers"] if container and container["type"] == self._type],
+            [container for container in app.config.containers if container.type == self._type],
         )
 
     def is_backup_disabled(self) -> bool:
@@ -60,7 +62,7 @@ class Backupper[T: TypeConfigContainer](ABC):
 
         has_errors = False
 
-        backup_path = self.app.generate_backup_path(self.config["local_storage_path"])
+        backup_path = self.app.generate_backup_path(self.config.local_storage_path)
 
         try:
             Path(backup_path).mkdir(parents=True, exist_ok=True)
@@ -71,7 +73,7 @@ class Backupper[T: TypeConfigContainer](ABC):
         self.app.notify_manager.send_action(f"Backing up {self.subject} to {backup_path}")
 
         for container in self.containers:
-            container_name = container["name"]
+            container_name = container.name
 
             docker_container = docker.find_container(container_name)
             if not docker_container:
@@ -113,7 +115,7 @@ class Backupper[T: TypeConfigContainer](ABC):
         transferred_paths: set[str] = set()
 
         for _backupper in backuppers:
-            local_storage_path = _backupper.config["local_storage_path"]
+            local_storage_path = _backupper.config.local_storage_path
 
             if local_storage_path in transferred_paths:
                 continue
@@ -121,15 +123,15 @@ class Backupper[T: TypeConfigContainer](ABC):
             transferred_paths.add(local_storage_path)
 
             sources = app.get_backup_file_paths(local_storage_path)
-            mirror_storage_path = _backupper.config["mirror_storage_path"]
+            mirror_storage_path = _backupper.config.mirror_storage_path
 
-            mirrors: list[Mirror[TypeConfigMirrorFTP] | Mirror[TypeConfigMirrorRSync]] = []
+            mirrors: list[Mirror[FTPMirrorConfig] | Mirror[RSyncMirrorConfig]] = []
 
             if ftp or ftp_only:
-                mirrors += [FTP(app, ftp_mirror) for ftp_mirror in app.config["mirrors"]["ftp"]]
+                mirrors += [FTP(app, ftp_mirror) for ftp_mirror in app.config.mirrors.ftp]
 
             if rsync or rsync_only:
-                mirrors += [RSync(app, rsync_mirror) for rsync_mirror in app.config["mirrors"]["rsync"]]
+                mirrors += [RSync(app, rsync_mirror) for rsync_mirror in app.config.mirrors.rsync]
 
             for mirror in mirrors:
                 mirror.connect()

@@ -3,16 +3,16 @@ from pathlib import Path
 
 from docker_backupper.datetimes import local_now
 from docker_backupper.loggers.Logger import Logger
-from docker_backupper.typehints import TypeConfig
+from docker_backupper.models import Config
 
 
 class FileLogger(Logger):
     log_path: str
     logger: logging.Logger
 
-    def __init__(self, config: TypeConfig) -> None:
+    def __init__(self, config: Config) -> None:
         super().__init__(config)
-        self.log_path = str(Path(self.config["logs"]["path"]) / f"log_{local_now().strftime('%Y-%m-%d_%H-%M-%S')}.log")
+        self.log_path = str(Path(self.config.logs.path) / f"log_{local_now().strftime('%Y-%m-%d_%H-%M-%S')}.log")
         self.logger = logging.getLogger(f"{__name__}.{self.log_path}")
         self.logger.setLevel(logging.DEBUG)
         self.logger.propagate = False
@@ -33,7 +33,7 @@ class FileLogger(Logger):
 
         console_handler = logging.StreamHandler()
         console_handler.setFormatter(formatter)
-        console_handler.setLevel(self.config["logs"]["level"])
+        console_handler.setLevel(self.config.logs.level)
         self.logger.addHandler(console_handler)
 
     def log(self, message: str, level: int = logging.INFO) -> None:

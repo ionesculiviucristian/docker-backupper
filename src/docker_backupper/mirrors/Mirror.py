@@ -1,14 +1,14 @@
 from abc import ABC, abstractmethod
 
 from docker_backupper.App import App
-from docker_backupper.typehints import TypeConfigMirrorBase
+from docker_backupper.models import MirrorConfig
 
 
-class Mirror[TypeConfigMirror: TypeConfigMirrorBase](ABC):
+class Mirror[MirrorConfigT: MirrorConfig](ABC):
     app: App
-    config: TypeConfigMirror
+    config: MirrorConfigT
 
-    def __init__(self, app: App, config: TypeConfigMirror) -> None:
+    def __init__(self, app: App, config: MirrorConfigT) -> None:
         self.app = app
         self.config = config
 
@@ -19,7 +19,7 @@ class Mirror[TypeConfigMirror: TypeConfigMirrorBase](ABC):
 
     @property
     def host(self) -> str:
-        return self.config["host"]
+        return self.config.host
 
     @abstractmethod
     def connect(self) -> None:

@@ -10,12 +10,12 @@ from docker_backupper.exceptions import (
     GitLabDataBackupError,
 )
 from docker_backupper.filesystem import remove_path
-from docker_backupper.typehints import TypeConfigContainerGitlab, TypeConfigContainerTypeName
+from docker_backupper.models import ContainerTypeName, GitLabContainerConfig
 
 
-class GitLab(ContainerBackupper[TypeConfigContainerGitlab]):
+class GitLab(ContainerBackupper[GitLabContainerConfig]):
     @property
-    def _type(self) -> TypeConfigContainerTypeName:
+    def _type(self) -> ContainerTypeName:
         return "gitlab"
 
     @property
@@ -24,7 +24,7 @@ class GitLab(ContainerBackupper[TypeConfigContainerGitlab]):
 
     def backup(self) -> bool:
         def callback(
-            _: TypeConfigContainerGitlab,
+            _: GitLabContainerConfig,
             docker_container: Container,
             backup_path: str,
         ) -> bool:

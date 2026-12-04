@@ -6,15 +6,15 @@ from tqdm import tqdm
 
 from docker_backupper.App import App
 from docker_backupper.mirrors.Mirror import Mirror
-from docker_backupper.typehints import TypeConfigMirrorFTP
+from docker_backupper.models import FTPMirrorConfig
 
 BLOCK_SIZE_BYTES = 2048
 
 
-class FTP(Mirror[TypeConfigMirrorFTP]):
+class FTP(Mirror[FTPMirrorConfig]):
     client: FTPlib
 
-    def __init__(self, app: App, config: TypeConfigMirrorFTP) -> None:
+    def __init__(self, app: App, config: FTPMirrorConfig) -> None:
         super().__init__(app, config)
         self.client = FTPlib()
 
@@ -23,8 +23,8 @@ class FTP(Mirror[TypeConfigMirrorFTP]):
         return "FTP"
 
     def connect(self) -> None:
-        self.client.connect(self.config["host"], int(self.config["config"]["port"]))
-        self.client.login(self.config["config"]["username"], self.config["config"]["password"])
+        self.client.connect(self.config.host, int(self.config.config.port))
+        self.client.login(self.config.config.username, self.config.config.password)
 
         sock = self.client.sock
         if sock is not None:
@@ -36,7 +36,7 @@ class FTP(Mirror[TypeConfigMirrorFTP]):
             if hasattr(socket, "TCP_KEEPCNT"):
                 sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_KEEPCNT, 5)
 
-        self.app.log_manager.info(f"Established connection to FTP mirror at {self.config['host']}")
+        self.app.log_manager.info(f"Established connection to FTP mirror at {self.config.host}")
 
     def list_items(self, path: str) -> list[str]:
         items: list[str] = []
@@ -63,7 +63,7 @@ class FTP(Mirror[TypeConfigMirrorFTP]):
         self.client.rmd(path)
 
     def transfer(self, source: str, destination: str) -> bool:
-        destination = self.app.generate_backup_path(f"{self.config['storage_path']}/{destination}")
+        destination = self.app.generate_backup_path(f"{self.config.storage_path}/{destination}")
 
         if not self.__create_destination_path(destination):
             self.app.notify_manager.send_error(f"Unable to create destination path at {destination}")

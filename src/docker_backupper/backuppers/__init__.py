@@ -2,7 +2,7 @@ from collections.abc import Callable
 from typing import Protocol
 
 from docker_backupper.App import App
-from docker_backupper.backuppers.Backupper import TypeBackupperConfigProperty
+from docker_backupper.backuppers.Backupper import BackupperStorageConfig
 from docker_backupper.backuppers.databases.Mongo import Mongo
 from docker_backupper.backuppers.databases.MySQL import MySQL
 from docker_backupper.backuppers.databases.Postgres import Postgres
@@ -16,7 +16,7 @@ from docker_backupper.backuppers.services.RabbitMQ import RabbitMQ
 
 class BackupperInstance(Protocol):
     @property
-    def config(self) -> TypeBackupperConfigProperty: ...
+    def config(self) -> BackupperStorageConfig: ...
 
     @property
     def subject(self) -> str: ...

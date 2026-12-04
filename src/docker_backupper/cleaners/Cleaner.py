@@ -4,17 +4,17 @@ from datetime import date, timedelta
 
 from docker_backupper.App import App
 from docker_backupper.datetimes import local_now
-from docker_backupper.typehints import TypeConfigRetention
+from docker_backupper.models import RetentionConfig
 
 FOLDER_DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
-class Cleaner[TypeConfigCleaner: TypeConfigRetention](ABC):
+class Cleaner[CleanerConfigT: RetentionConfig](ABC):
     app: App
-    config: TypeConfigCleaner
+    config: CleanerConfigT
     paths: dict[str, int]
 
-    def __init__(self, app: App, config: TypeConfigCleaner) -> None:
+    def __init__(self, app: App, config: CleanerConfigT) -> None:
         self.app = app
         self.config = config
         self.paths = {}
@@ -33,7 +33,7 @@ class Cleaner[TypeConfigCleaner: TypeConfigRetention](ABC):
         pass
 
     def add_path(self, path: str, retention_days: int | None = None) -> None:
-        self.paths.setdefault(path, retention_days or self.config["retention_days"])
+        self.paths.setdefault(path, retention_days or self.config.retention_days)
 
     def run(self) -> None:
         if len(self.paths) == 0:
