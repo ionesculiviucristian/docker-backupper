@@ -1,7 +1,6 @@
 #!/bin/bash
-set -eu
+export PATH="$HOME/.local/bin:$PATH"
 
-cd /path/to/docker-backupper
-
-./run.sh backup --ftp
-./run.sh clear-mattermost-messages
+/path/to/docker-backupper/run.sh backup --ftp
+/path/to/docker-backupper/run.sh clear-mattermost-messages
+/path/to/docker-backupper/run.sh prune
