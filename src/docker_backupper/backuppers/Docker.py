@@ -1,7 +1,5 @@
 import re
-import tarfile
 from functools import cached_property
-from tempfile import NamedTemporaryFile
 from typing import Literal, NotRequired, TypedDict, cast
 
 import docker as docker_lib
@@ -10,6 +8,7 @@ from docker.models.containers import Container
 from docker.types.services import Mount
 
 from docker_backupper.App import app
+from docker_backupper.filesystem import extract_tar_stream
 
 BACKUP_IMAGE = "alpine:3.22"
 
@@ -134,14 +133,7 @@ class Docker:
     def copy_from_container(container: Container, source: str, destination: str) -> None:
         stream, _ = container.get_archive(source)
 
-        with NamedTemporaryFile(suffix=".tar") as archive:
-            for chunk in stream:
-                archive.write(chunk)
-            archive.flush()
-            archive.seek(0)
-
-            with tarfile.open(archive.name) as tar:
-                tar.extractall(destination, filter="data")
+        extract_tar_stream(stream, destination)
 
 
 docker = Docker()
