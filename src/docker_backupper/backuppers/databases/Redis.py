@@ -28,21 +28,16 @@ class Redis(ContainerBackupper[TypeConfigContainerRedis]):
         ) -> bool:
             has_errors = False
 
-            self.app.notify_manager.send_info(
-                f"Starting backup for {container['name']} container",
-                padded=True,
-            )
-
             try:
                 self.__export_container_database(container, docker_container, backup_path)
                 self.app.notify_manager.send_success(
-                    f"{self.subject}: backed up successfully",
+                    f"{container['name']}: backed up successfully",
                     padded=True,
                 )
             except Exception as ex:
                 has_errors = True
                 self.app.notify_manager.send_error(
-                    f"{self.subject}: {self.app.get_exception_trace(ex)}",
+                    f"{container['name']}: {self.app.get_exception_trace(ex)}",
                     padded=True,
                 )
 
