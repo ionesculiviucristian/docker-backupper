@@ -1,32 +1,71 @@
-[tool.poetry]
-name = "backups"
+[project]
+name = "docker-backupper"
 version = "0.1.0"
 description = ""
-authors = ["liviu <liviu.ionescu@uvision.ro>"]
 readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "click>=8.5.1",
+    "docker>=7.2.0",
+    "pyyaml>=6.0.4",
+    "tqdm>=4.70.1",
+]
 
-[tool.poetry.dependencies]
-python = "^3.11"
-docker = "^7.1.0"
-python-dotenv = "^1.0.0"
-tqdm = "^4.66.1"
-click = "^8.1.7"
-pyyaml = "^6.0.2"
-
-[tool.poetry.group.dev.dependencies]
-mypy = "^1.16.1"
-types-docker = "^7.1.0.20250523"
-types-tqdm = "^4.67.0.20250516"
-types-pyyaml = "^6.0.12.20250516"
-
-[tool.mypy]
-python_version = "3.13"
-check_untyped_defs = true
-disallow_untyped_defs = true
-warn_unused_ignores = false
-warn_return_any = true
-strict = true
+[project.scripts]
+docker-backupper = "docker_backupper.main:cli"
 
 [build-system]
-requires = ["poetry-core"]
-build-backend = "poetry.core.masonry.api"
+requires = ["uv_build>=0.10,<0.11"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.6",
+    "ty>=1.1.0",
+    "types-docker>=7.2.0.20261204",
+    "types-pyyaml>=6.0.12.20261122",
+    "types-tqdm>=4.70.0.20261204",
+]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+allowed-confusables = ["ℹ"]
+select = [
+    "ANN",
+    "ARG",
+    "B",
+    "C4",
+    "DTZ",
+    "E",
+    "EM",
+    "EXE",
+    "F",
+    "FBT",
+    "FURB",
+    "I",
+    "INP",
+    "PGH",
+    "PLW1510",
+    "PERF",
+    "PTH",
+    "RET",
+    "RUF",
+    "S",
+    "SIM",
+    "TRY",
+    "UP",
+    "W",
+]
+ignore = [
+    # /tmp paths in this project live inside the backed up containers, not on the host
+    "S108",
+    # FTP mirroring is a configured feature, the protocol is the user's choice
+    "S321",
+    # every subprocess call here is a fixed argument list with no shell
+    "S603",
+]
+
+[tool.ty.environment]
+python-version = "3.14"

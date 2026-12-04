@@ -1,5 +1,7 @@
 #!/bin/bash
-source /mnt/backups/backups/.venv/bin/activate
-cd /mnt/backups/backups
-python main.py
-deactivate
+set -eu
+
+cd /path/to/docker-backupper
+
+./run.sh backup --ftp
+./run.sh clear-mattermost-messages

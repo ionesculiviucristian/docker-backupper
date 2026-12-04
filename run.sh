@@ -1,9 +1,4 @@
 #!/bin/bash
 set -eu
 
-source ./.venv/bin/activate
-
-export PYTHONPATH=$(pwd)
-exec python ./src/main.py "$@"
-
-deactivate
+exec uv run --project "$(dirname "$(readlink -f "$0")")" docker-backupper "$@"
