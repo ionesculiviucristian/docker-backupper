@@ -101,3 +101,21 @@ uv run ty check --error-on-warning src/
 
 The husky `pre-commit` hook runs all three, and `commitlint` checks the commit message against the
 conventional-commits rules.
+
+### Tests
+
+```bash
+uv run pytest
+```
+
+The tests use no mocks: each one runs the real code against a throwaway container started with
+[testcontainers](https://testcontainers.com/) - a live Postgres, MySQL, Mongo, Redis, MinIO or
+RabbitMQ for the backuppers, vsftpd and sshd for the mirrors, a second FTP server that refuses
+`LIST -a` for the mirror code that has to cope with it, and an SMTPS server and an HTTP API for the
+notifiers. GitLab is the one service that is stood in for: its container answers
+`gitlab-ctl` and `gitlab-backup` with scripts, because the real image is minutes and gigabytes away.
+
+The tests need a reachable Docker daemon, they pull the images named in the test modules on the
+first run, and they build the images under `tests/images`. The FTP tests bind a block of passive
+ports on the host, so they fail on a machine where that block is taken. The `pre-commit` hook does
+not run them, because it would start containers on every commit.

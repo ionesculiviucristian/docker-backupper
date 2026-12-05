@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+
+if [ "${1:-}" != "backup-etc" ]; then
+    echo "unsupported command: ${1:-}" >&2
+    exit 1
+fi
+
+if [ -f /etc/gitlab/fail-config ]; then
+    echo "etc backup failed" >&2
+    exit 1
+fi
+
+mkdir -p /etc/gitlab/config_backup
+tar -cf "/etc/gitlab/config_backup/gitlab_config_$(date +%s).tar" -C /etc/gitlab gitlab.rb

@@ -23,7 +23,11 @@ build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
+    "aiosmtpd>=1.4.6",
+    "pyftpdlib>=2.2.0",
+    "pytest>=9.2.0",
     "ruff>=0.17.6",
+    "testcontainers>=4.15.0",
     "ty>=1.1.0",
     "types-docker>=7.2.0.20261204",
     "types-pyyaml>=6.0.12.20261122",
@@ -53,6 +57,7 @@ select = [
     "PGH",
     "PLW1510",
     "PERF",
+    "PT",
     "PTH",
     "RET",
     "RUF",
@@ -71,5 +76,15 @@ ignore = [
     "S603",
 ]
 
+[tool.ruff.lint.per-file-ignores]
+# pytest reports failures through plain assert, and the containers live for one test with these credentials
+"tests/**" = ["S101", "S105", "S106"]
+# the files under tests/images are copied into container images, never imported as modules
+"tests/images/**" = ["INP001"]
+
 [tool.ty.environment]
 python-version = "3.14"
+
+[tool.pytest.ini_options]
+addopts = ["-ra", "--strict-config", "--strict-markers"]
+testpaths = ["tests"]

@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+
+if [ -f /etc/gitlab/fail-data ]; then
+    echo "data backup failed" >&2
+    exit 1
+fi
+
+mkdir -p /var/opt/gitlab/backups
+tar -cf "/var/opt/gitlab/backups/$(date +%s)_gitlab_backup.tar" -C /etc/gitlab gitlab.rb
