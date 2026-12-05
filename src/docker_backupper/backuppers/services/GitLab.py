@@ -94,7 +94,15 @@ class GitLab(ContainerBackupper[GitLabContainerConfig]):
             self.__clear_gitlab_backups(container)
             raise ContainerCopyError(container.name, "Gitlab data", backup_path, str(ex)) from ex
 
+        self.__remove_hidden_files(f"{backup_path}/backups")
         self.__clear_gitlab_backups(container)
+
+    def __remove_hidden_files(self, path: str) -> None:
+        for hidden_file in Path(path).glob(".*"):
+            try:
+                remove_path(str(hidden_file))
+            except OSError as ex:
+                self.app.log_manager.warning(f"Unable to remove {hidden_file}: {ex!s}")
 
     def __clear_gitlab_backups(self, container: Container) -> None:
         exit_code, _ = docker.container_exec(

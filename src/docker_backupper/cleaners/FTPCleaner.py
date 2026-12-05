@@ -23,3 +23,6 @@ class FTPCleaner(FileSystemCleaner[FTPMirrorConfig]):
     @cached_property
     def filesystem(self) -> FTPFileSystem:
         return self.ftp.client
+
+    def _remove_folder(self, path: str) -> None:
+        self.ftp.remove_path_items(path)

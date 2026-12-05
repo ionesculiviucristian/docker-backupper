@@ -1,4 +1,5 @@
 import socket
+from ftplib import error_perm
 from pathlib import Path, PurePosixPath
 
 from fsspec.implementations.ftp import FTPFileSystem
@@ -6,12 +7,6 @@ from tqdm import tqdm
 
 from docker_backupper.mirrors.Mirror import Mirror
 from docker_backupper.models import FTPMirrorConfig
-
-BLOCK_SIZE_BYTES = 1024 * 1024
-KEEPALIVE_IDLE_SECONDS = 60
-KEEPALIVE_INTERVAL_SECONDS = 30
-KEEPALIVE_PROBE_COUNT = 5
-TIMEOUT_SECONDS = 600
 
 
 class FTP(Mirror[FTPMirrorConfig]):
@@ -27,7 +22,7 @@ class FTP(Mirror[FTPMirrorConfig]):
             int(self.config.config.port),
             self.config.config.username,
             self.config.config.password,
-            timeout=TIMEOUT_SECONDS,
+            timeout=600,
         )
 
         self.__keep_connection_alive()
@@ -35,10 +30,21 @@ class FTP(Mirror[FTPMirrorConfig]):
         self.app.log_manager.info(f"Established connection to FTP mirror at {self.config.host}")
 
     def list_items(self, path: str) -> list[str]:
-        return [Path(item).name for item in self.client.ls(path, detail=False)]
+        return [name for name, _ in self.__list_entries(path)]
 
     def remove_path_items(self, path: str) -> None:
-        self.client.rm(path, recursive=True)
+        for name, is_directory in self.__list_entries(path):
+            item = f"{path}/{name}"
+
+            if is_directory:
+                self.remove_path_items(item)
+            else:
+                self.client.ftp.delete(item)
+
+        self.client.ftp.rmd(path)
+
+        self.client.invalidate_cache(path)
+        self.client.invalidate_cache(str(PurePosixPath(path).parent))
 
     def transfer(self, source: str, destination: str) -> bool:
         destination = self.app.generate_backup_path(f"{self.config.storage_path}/{destination}")
@@ -69,12 +75,46 @@ class FTP(Mirror[FTPMirrorConfig]):
         sock.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
 
         for option, value in (
-            ("TCP_KEEPIDLE", KEEPALIVE_IDLE_SECONDS),
-            ("TCP_KEEPINTVL", KEEPALIVE_INTERVAL_SECONDS),
-            ("TCP_KEEPCNT", KEEPALIVE_PROBE_COUNT),
+            ("TCP_KEEPIDLE", 60),
+            ("TCP_KEEPINTVL", 30),
+            ("TCP_KEEPCNT", 5),
         ):
             if hasattr(socket, option):
                 sock.setsockopt(socket.IPPROTO_TCP, getattr(socket, option), value)
+
+    def __list_entries(self, path: str) -> list[tuple[str, bool]]:
+        field_count = 9
+        lines = self.__list_lines(path)
+        entries: list[tuple[str, bool]] = []
+
+        for line in lines:
+            fields = line.split(maxsplit=field_count - 1)
+
+            if len(fields) < field_count:
+                continue
+
+            mode, name = fields[0], fields[-1]
+
+            if mode.startswith("l"):
+                name = name.split(" -> ")[0]
+
+            if name in (".", ".."):
+                continue
+
+            entries.append((name, mode.startswith("d")))
+
+        return entries
+
+    def __list_lines(self, path: str) -> list[str]:
+        lines: list[str] = []
+
+        try:
+            self.client.ftp.retrlines(f"LIST -a {path}", lines.append)
+        except error_perm:
+            lines.clear()
+            self.client.ftp.retrlines(f"LIST {path}", lines.append)
+
+        return lines
 
     def __create_destination_path(self, path: str) -> bool:
         try:
@@ -103,7 +143,7 @@ class FTP(Mirror[FTPMirrorConfig]):
                 self.client.ftp.storbinary(
                     f"STOR {destination}",
                     stream,
-                    BLOCK_SIZE_BYTES,
+                    1024 * 1024,
                     callback=lambda block: progress.update(len(block)),
                 )
         except Exception:
