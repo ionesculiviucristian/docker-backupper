@@ -1,15 +1,17 @@
 import socket
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
-from fsspec.callbacks import TqdmCallback
 from fsspec.implementations.ftp import FTPFileSystem
+from tqdm import tqdm
 
 from docker_backupper.mirrors.Mirror import Mirror
 from docker_backupper.models import FTPMirrorConfig
 
+BLOCK_SIZE_BYTES = 1024 * 1024
 KEEPALIVE_IDLE_SECONDS = 60
 KEEPALIVE_INTERVAL_SECONDS = 30
 KEEPALIVE_PROBE_COUNT = 5
+TIMEOUT_SECONDS = 600
 
 
 class FTP(Mirror[FTPMirrorConfig]):
@@ -25,6 +27,7 @@ class FTP(Mirror[FTPMirrorConfig]):
             int(self.config.config.port),
             self.config.config.username,
             self.config.config.password,
+            timeout=TIMEOUT_SECONDS,
         )
 
         self.__keep_connection_alive()
@@ -83,22 +86,30 @@ class FTP(Mirror[FTPMirrorConfig]):
         return True
 
     def __transfer_file(self, source: str, destination: str) -> bool:
+        source_path = Path(source)
+
         try:
-            self.client.put_file(
-                source,
-                destination,
-                callback=TqdmCallback(
-                    tqdm_kwargs={
-                        "unit": "B",
-                        "unit_scale": True,
-                        "leave": False,
-                        "miniters": 1,
-                        "desc": f"Transferring {source}...",
-                    }
-                ),
-            )
+            with (
+                source_path.open("rb") as stream,
+                tqdm(
+                    unit="B",
+                    unit_scale=True,
+                    leave=False,
+                    miniters=1,
+                    desc=f"Transferring {source}...",
+                    total=source_path.stat().st_size,
+                ) as progress,
+            ):
+                self.client.ftp.storbinary(
+                    f"STOR {destination}",
+                    stream,
+                    BLOCK_SIZE_BYTES,
+                    callback=lambda block: progress.update(len(block)),
+                )
         except Exception:
             self.app.log_manager.exception(f"Unable to transfer {source} to {destination}")
             return False
+
+        self.client.invalidate_cache(str(PurePosixPath(destination).parent))
 
         return True

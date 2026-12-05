@@ -19,7 +19,6 @@ class FileSystemCleaner[CleanerConfigT: RetentionConfig](Cleaner[CleanerConfigT]
         except FileNotFoundError:
             return []
 
-        # A symlink to a directory is typed as "other", and the cleaner has to see it to expire it.
         return [Path(entry["name"]).name for entry in entries if entry["type"] != "file"]
 
     def _remove_folder(self, path: str) -> None:
