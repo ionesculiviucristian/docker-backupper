@@ -28,7 +28,7 @@ class FileLogger(Logger):
 
         file_handler = logging.FileHandler(self.log_path)
         file_handler.setFormatter(formatter)
-        file_handler.setLevel(logging.DEBUG)
+        file_handler.setLevel(self.config.logs.level)
         self.logger.addHandler(file_handler)
 
         console_handler = logging.StreamHandler()
