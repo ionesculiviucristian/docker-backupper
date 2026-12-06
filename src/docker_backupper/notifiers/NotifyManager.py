@@ -81,7 +81,10 @@ class NotifyManager:
         self.__notify("warning", message, padded=padded)
 
     def send_report(self) -> None:
-        self.__notify("summary", self.__count_summary(), padded=False)
+        summary = self.__count_summary()
+
+        if summary:
+            self.__notify("summary", summary, padded=False)
 
         if self.config.notifiers.mattermost.active:
             self.mattermost.send_log_file(self.log_manager.file_logger.log_path)
@@ -89,6 +92,9 @@ class NotifyManager:
             self.email.send_log_file(self.log_manager.file_logger.log_path)
 
     def __count_summary(self) -> str:
+        if not self.counts["error"] + self.counts["success"] + self.counts["warning"]:
+            return ""
+
         parts = [f"{self.counts['success']} succeeded"]
 
         if self.counts["error"]:

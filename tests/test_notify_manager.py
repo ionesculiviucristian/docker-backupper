@@ -64,7 +64,7 @@ def test_the_report_posts_what_the_run_counted(
     assert "📊 2 succeeded, 1 failed, 1 warned" in mattermost_server.posted_messages()
 
 
-def test_the_report_counts_nothing_when_the_run_did_nothing(
+def test_the_report_leaves_out_the_summary_when_the_run_counted_nothing(
     make_app: AppFactory,
     mattermost_server: MattermostServer,
     smtp_server: SMTPServer,
@@ -73,9 +73,20 @@ def test_the_report_counts_nothing_when_the_run_did_nothing(
     app = make_app({})
     manager = notify_manager(app, both_notifiers(mattermost_server, smtp_server))
 
+    manager.send_time("Started clearing Mattermost messages")
+    manager.send_info("Deleted 66 and failed 0")
     manager.send_report()
 
-    assert mattermost_server.posted_messages() == ["📊 0 succeeded"]
+    assert mattermost_server.posted_messages() == [
+        "🕒 Started clearing Mattermost messages",
+        "ℹ️ Deleted 66 and failed 0",
+    ]
+    assert [entry["path"] for entry in mattermost_server.recorded()] == [
+        "/api/v4/posts",
+        "/api/v4/posts",
+        "/api/v4/files",
+        "/api/v4/posts",
+    ]
 
 
 def test_the_log_file_goes_out_by_mail_only_after_an_error(
