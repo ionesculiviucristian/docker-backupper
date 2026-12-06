@@ -36,10 +36,10 @@ def clear_mattermost_messages() -> None:
         if run_in_container is not None:
             result = app.notify_manager.mattermost.clear_messages(run_in_container)
 
-            if result is None:
-                app.notify_manager.send_error("Failed to clear messages")
-            else:
-                app.notify_manager.send_info(f"Deleted {result['succeeded']} and failed {result['failed']}")
+            for channel in result["unreachable"]:
+                app.notify_manager.send_error(f"Unable to read the posts of channel {channel}")
+
+            app.notify_manager.send_info(f"Deleted {result['succeeded']} and failed {result['failed']}")
 
         app.notify_manager.send_time(f"Finished clearing at {app.get_current_datetime()}")
     except Exception as ex:

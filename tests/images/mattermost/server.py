@@ -27,8 +27,14 @@ class Handler(BaseHTTPRequestHandler):
             return
 
         if url.path.endswith("/posts"):
+            channel = url.path.split("/")[-2]
+
+            if channel not in state["pages"]:
+                self.respond(403, {"message": "You do not have the appropriate permissions."})
+                return
+
             page = int(parse_qs(url.query).get("page", ["0"])[0])
-            pages = state["pages"].get(url.path.split("/")[-2], [])
+            pages = state["pages"][channel]
             self.respond(200, {"posts": pages[page] if page < len(pages) else {}})
             return
 

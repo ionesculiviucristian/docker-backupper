@@ -108,16 +108,15 @@ arrives when something went wrong, with the log attached.
 ./run.sh clear-mattermost-messages
 ```
 
-Deletes the posts older than the number of days you set for Mattermost in `config.yml`, in every
-channel you list under `clear_channels`; with no list, it cleans the channel it posts to. This one
-also needs the name of your Mattermost container, and Mattermost started with local mode on
-(`MM_SERVICESETTINGS_ENABLELOCALMODE=true`), because that is the only way it truly removes a post
-instead of hiding it. The posts and their attachments leave the database for good and cannot be
-brought back. Without that container running, the command deletes nothing and tells you so.
+Deletes the bot posts older than the number of days you set for Mattermost in `config.yml`, in every
+channel you list under `clear_channels`; with no list, it cleans the channel it posts to. What people
+typed is never touched, so you can keep talking in those channels. The posts and their attachments
+are gone for good and cannot be brought back.
 
-It only sees posts that are still there. A post someone else already deleted is kept by Mattermost
-as a hidden row that this command cannot reach, so a channel cleaned by the app that writes to it
-keeps growing in the database. Let this command do the deleting instead.
+It needs two things: the name of your Mattermost container, with local mode on
+(`MM_SERVICESETTINGS_ENABLELOCALMODE=true`), and the bot of your token as a member of every channel
+you list. Without the container it deletes nothing and says so; a channel it cannot read is reported
+and the others are still cleaned.
 
 ## Running it every night
 

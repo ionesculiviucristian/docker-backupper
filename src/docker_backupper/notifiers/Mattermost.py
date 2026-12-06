@@ -15,32 +15,35 @@ type TypeContainerCommand = Callable[[str], tuple[int, str]]
 
 class TypeMattermostPost(TypedDict):
     create_at: int
+    props: Mapping[str, str]
 
 
-class TypeClearMessagesReturn(TypedDict):
+class TypePurgePostsReturn(TypedDict):
     failed: int
     succeeded: int
 
 
+class TypeClearMessagesReturn(TypePurgePostsReturn):
+    unreachable: list[str]
+
+
 class Mattermost(Notifier[MattermostConfig]):
-    def clear_messages(self, run_in_container: TypeContainerCommand) -> TypeClearMessagesReturn | None:
-        try:
-            result: TypeClearMessagesReturn = {"failed": 0, "succeeded": 0}
+    def clear_messages(self, run_in_container: TypeContainerCommand) -> TypeClearMessagesReturn:
+        result: TypeClearMessagesReturn = {"failed": 0, "succeeded": 0, "unreachable": []}
 
-            for channel in self.config.clear_channels or [self.config.channel]:
+        for channel in self.config.clear_channels or [self.config.channel]:
+            try:
                 purged = self.__purge_posts(self.__find_expired_posts(channel), run_in_container)
-
+            except Exception:
+                self.log_manager.exception(f"Unable to clear the posts of channel {channel}")
+                result["unreachable"].append(channel)
+            else:
                 result["failed"] += purged["failed"]
                 result["succeeded"] += purged["succeeded"]
 
-            self.log_manager.debug(f"Deleted {result['succeeded']} and failed {result['failed']}")
+        self.log_manager.debug(f"Deleted {result['succeeded']} and failed {result['failed']}")
 
-        except Exception:
-            self.log_manager.exception("Unable to clear posts")
-            return None
-
-        else:
-            return result
+        return result
 
     def send_log_file(self, path: str, /) -> bool:
         try:
@@ -116,7 +119,7 @@ class Mattermost(Notifier[MattermostConfig]):
             if not posts:
                 return expired_posts
 
-            expired_posts += [post_id for post_id, post in posts.items() if self.__is_post_deletable(post["create_at"])]
+            expired_posts += [post_id for post_id, post in posts.items() if self.__is_post_deletable(post)]
             page += 1
 
     def __get_headers(self) -> Mapping[str, str]:
@@ -135,12 +138,16 @@ class Mattermost(Notifier[MattermostConfig]):
 
         return response.json().get("posts", {})
 
-    def __is_post_deletable(self, created_at: int) -> bool:
+    def __is_post_deletable(self, post: TypeMattermostPost) -> bool:
+        if post.get("props", {}).get("from_bot") != "true":
+            return False
+
         now = int(time.time() * 1000)
-        post_age = (now - created_at) / (24 * 60 * 60 * 1000)
+        post_age = (now - post["create_at"]) / (24 * 60 * 60 * 1000)
+
         return post_age > self.config.retention_days
 
-    def __purge_posts(self, post_ids: list[str], run_in_container: TypeContainerCommand) -> TypeClearMessagesReturn:
+    def __purge_posts(self, post_ids: list[str], run_in_container: TypeContainerCommand) -> TypePurgePostsReturn:
         succeeded = 0
         failed = 0
         batch_size = 200

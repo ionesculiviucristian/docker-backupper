@@ -1,6 +1,7 @@
 import json
 import time
 from pathlib import Path
+from typing import Any
 
 import pytest
 from click.testing import CliRunner, Result
@@ -42,10 +43,14 @@ def run_clear_command(
     return CliRunner().invoke(cli, ["clear-mattermost-messages"])
 
 
-def expired_pages(count: int) -> list[dict[str, dict[str, int]]]:
+def bot_post(create_at: int) -> dict[str, Any]:
+    return {"create_at": create_at, "props": {"from_bot": "true"}}
+
+
+def expired_pages(count: int) -> list[dict[str, dict[str, Any]]]:
     create_at = int(time.time() * 1000) - 10 * DAY_MILLISECONDS
 
-    return [{f"old-{number}": {"create_at": create_at} for number in range(count)}, {}]
+    return [{f"old-{number}": bot_post(create_at) for number in range(count)}, {}]
 
 
 def test_send_message_posts_the_text_to_the_channel(
@@ -117,10 +122,10 @@ def test_the_clear_command_purges_only_the_posts_past_the_retention_window(
     mattermost_server.seed(
         [
             {
-                "old-1": {"create_at": now - 10 * DAY_MILLISECONDS},
-                "fresh-1": {"create_at": now - DAY_MILLISECONDS},
+                "old-1": bot_post(now - 10 * DAY_MILLISECONDS),
+                "fresh-1": bot_post(now - DAY_MILLISECONDS),
             },
-            {"old-2": {"create_at": now - 5 * DAY_MILLISECONDS}},
+            {"old-2": bot_post(now - 5 * DAY_MILLISECONDS)},
             {},
         ]
     )
@@ -156,7 +161,8 @@ def test_the_clear_command_reports_a_refusing_server(
     run_clear_command(mattermost_server, tmp_path, monkeypatch, container=mattermost_server.name)
 
     assert mattermost_server.purge_calls() == []
-    assert "Unable to clear posts" in log_contents(tmp_path)
+    assert "Unable to clear the posts of channel backups" in log_contents(tmp_path)
+    assert "🚨 Unable to read the posts of channel backups" in mattermost_server.posted_messages()
 
 
 def test_the_clear_command_purges_in_batches(
@@ -232,8 +238,8 @@ def test_the_clear_command_purges_every_configured_channel(
     create_at = int(time.time() * 1000) - 10 * DAY_MILLISECONDS
     mattermost_server.seed(
         {
-            "backups": [{"old-backups": {"create_at": create_at}}, {}],
-            "scrappers": [{"old-scrappers": {"create_at": create_at}}, {}],
+            "backups": [{"old-backups": bot_post(create_at)}, {}],
+            "scrappers": [{"old-scrappers": bot_post(create_at)}, {}],
         }
     )
 
@@ -256,3 +262,46 @@ def test_the_clear_command_purges_every_configured_channel(
         "/api/v4/channels/scrappers/posts",
     ]
     assert "ℹ️ Deleted 2 and failed 0" in mattermost_server.posted_messages()
+
+
+def test_the_clear_command_leaves_the_posts_of_people_alone(
+    mattermost_server: MattermostServer,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    create_at = int(time.time() * 1000) - 10 * DAY_MILLISECONDS
+    mattermost_server.seed(
+        [
+            {
+                "from-the-bot": bot_post(create_at),
+                "from-a-person": {"create_at": create_at, "props": {"disable_group_highlight": True}},
+            },
+            {},
+        ]
+    )
+
+    run_clear_command(mattermost_server, tmp_path, monkeypatch, container=mattermost_server.name)
+
+    assert mattermost_server.purge_calls() == ["--local post delete --permanent --confirm from-the-bot"]
+    assert "ℹ️ Deleted 1 and failed 0" in mattermost_server.posted_messages()
+
+
+def test_the_clear_command_keeps_going_when_one_channel_cannot_be_read(
+    mattermost_server: MattermostServer,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    create_at = int(time.time() * 1000) - 10 * DAY_MILLISECONDS
+    mattermost_server.seed({"backups": [{"old-backups": bot_post(create_at)}, {}]})
+
+    run_clear_command(
+        mattermost_server,
+        tmp_path,
+        monkeypatch,
+        clear_channels=["private", "backups"],
+        container=mattermost_server.name,
+    )
+
+    assert mattermost_server.purge_calls() == ["--local post delete --permanent --confirm old-backups"]
+    assert "🚨 Unable to read the posts of channel private" in mattermost_server.posted_messages()
+    assert "ℹ️ Deleted 1 and failed 0" in mattermost_server.posted_messages()
