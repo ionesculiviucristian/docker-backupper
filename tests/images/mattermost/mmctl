@@ -1,0 +1,10 @@
+#!/bin/sh
+set -eu
+
+if [ -f /fail-mmctl ]; then
+    echo "mmctl: unable to reach the server" >&2
+    exit 1
+fi
+
+echo "$*" >> /mmctl-calls
+echo "posts successfully deleted"

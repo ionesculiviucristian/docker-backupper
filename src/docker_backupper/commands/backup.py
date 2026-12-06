@@ -68,4 +68,4 @@ def backup(
     except Exception as ex:
         app.notify_manager.send_error(app.get_exception_trace(ex))
     finally:
-        app.notify_manager.send_log_file()
+        app.notify_manager.send_report()

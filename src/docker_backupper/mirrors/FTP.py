@@ -56,7 +56,7 @@ class FTP(Mirror[FTPMirrorConfig]):
         destination = f"{destination}/{Path(source).name}"
 
         if self.__transfer_file(source, destination):
-            self.app.notify_manager.send_success(f"Transferred {source} to {destination}")
+            self.app.notify_manager.send_success(f"Transferred {source} to {destination}", padded=True)
             return True
 
         self.app.notify_manager.send_error(f"Unable to transfer {source} to {destination}")

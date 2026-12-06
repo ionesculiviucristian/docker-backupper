@@ -3,7 +3,7 @@ import time
 from pathlib import Path
 
 import pytest
-from click.testing import CliRunner
+from click.testing import CliRunner, Result
 
 from docker_backupper.App import App
 from docker_backupper.main import cli
@@ -13,8 +13,38 @@ from tests.conftest import AppFactory, MattermostServer, use_global_config
 DAY_MILLISECONDS = 24 * 60 * 60 * 1000
 
 
-def mattermost_app(make_app: AppFactory, server: MattermostServer, retention_days: int = 3) -> App:
-    return make_app({"notifiers": {"mattermost": server.notifier_config(retention_days)}})
+def mattermost_app(make_app: AppFactory, server: MattermostServer) -> App:
+    return make_app({"notifiers": {"mattermost": server.notifier_config()}})
+
+
+def log_contents(logs_path: Path) -> str:
+    return "\n".join(path.read_text() for path in logs_path.glob("*.log"))
+
+
+def run_clear_command(
+    server: MattermostServer,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    container: str = "",
+) -> Result:
+    use_global_config(
+        monkeypatch,
+        Config.model_validate(
+            {
+                "logs": {"level": "DEBUG", "path": str(tmp_path)},
+                "notifiers": {"mattermost": server.notifier_config(container=container)},
+            }
+        ),
+    )
+
+    return CliRunner().invoke(cli, ["clear-mattermost-messages"])
+
+
+def expired_pages(count: int) -> list[dict[str, dict[str, int]]]:
+    create_at = int(time.time() * 1000) - 10 * DAY_MILLISECONDS
+
+    return [{f"old-{number}": {"create_at": create_at} for number in range(count)}, {}]
 
 
 def test_send_message_posts_the_text_to_the_channel(
@@ -77,9 +107,10 @@ def test_send_log_file_reports_a_missing_file(
     assert mattermost_server.recorded() == []
 
 
-def test_clear_messages_deletes_only_the_posts_past_the_retention_window(
-    make_app: AppFactory,
+def test_the_clear_command_purges_only_the_posts_past_the_retention_window(
     mattermost_server: MattermostServer,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     now = int(time.time() * 1000)
     mattermost_server.seed(
@@ -89,70 +120,104 @@ def test_clear_messages_deletes_only_the_posts_past_the_retention_window(
                 "fresh-1": {"create_at": now - DAY_MILLISECONDS},
             },
             {"old-2": {"create_at": now - 5 * DAY_MILLISECONDS}},
+            {},
         ]
     )
-    app = mattermost_app(make_app, mattermost_server)
 
-    assert app.notify_manager.mattermost.clear_messages() == {"succeeded": 2, "failed": 0}
+    result = run_clear_command(mattermost_server, tmp_path, monkeypatch, container=mattermost_server.name)
 
-    deleted = [entry["path"] for entry in mattermost_server.recorded() if entry["method"] == "DELETE"]
+    assert result.exit_code == 0
+    assert mattermost_server.purge_calls() == ["--local post delete --permanent --confirm old-1 old-2"]
+    assert "ℹ️ Deleted 2 and failed 0" in mattermost_server.posted_messages()
 
-    assert sorted(deleted) == ["/api/v4/posts/old-1", "/api/v4/posts/old-2"]
 
-
-def test_clear_messages_reads_every_page_until_an_empty_one(
-    make_app: AppFactory,
+def test_the_clear_command_reads_every_page_until_an_empty_one(
     mattermost_server: MattermostServer,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    now = int(time.time() * 1000)
-    mattermost_server.seed([{"old-1": {"create_at": now - 10 * DAY_MILLISECONDS}}, {}])
-    app = mattermost_app(make_app, mattermost_server)
+    mattermost_server.seed(expired_pages(1))
 
-    app.notify_manager.mattermost.clear_messages()
+    run_clear_command(mattermost_server, tmp_path, monkeypatch, container=mattermost_server.name)
 
     pages = [entry["path"] for entry in mattermost_server.recorded() if entry["method"] == "GET"]
 
     assert pages == ["/api/v4/channels/backups/posts", "/api/v4/channels/backups/posts"]
 
 
-def test_clear_messages_reports_a_refusing_server(
-    make_app: AppFactory,
-    mattermost_server: MattermostServer,
-) -> None:
-    mattermost_server.seed(fail=True)
-    app = mattermost_app(make_app, mattermost_server)
-
-    assert app.notify_manager.mattermost.clear_messages() is None
-    assert "Unable to get posts" in Path(app.log_manager.file_logger.log_path).read_text()
-
-
-def test_the_clear_command_deletes_the_expired_posts(
+def test_the_clear_command_reports_a_refusing_server(
     mattermost_server: MattermostServer,
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    now = int(time.time() * 1000)
-    mattermost_server.seed([{"old-1": {"create_at": now - 10 * DAY_MILLISECONDS}}, {}])
+    mattermost_server.seed(fail=True)
 
-    use_global_config(
-        monkeypatch,
-        Config.model_validate(
-            {
-                "logs": {"level": "DEBUG", "path": str(tmp_path)},
-                "notifiers": {"mattermost": mattermost_server.notifier_config()},
-            }
-        ),
+    run_clear_command(mattermost_server, tmp_path, monkeypatch, container=mattermost_server.name)
+
+    assert mattermost_server.purge_calls() == []
+    assert "Unable to clear posts" in log_contents(tmp_path)
+
+
+def test_the_clear_command_purges_in_batches(
+    mattermost_server: MattermostServer,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mattermost_server.seed(expired_pages(250))
+
+    run_clear_command(mattermost_server, tmp_path, monkeypatch, container=mattermost_server.name)
+
+    calls = mattermost_server.purge_calls()
+    purged = [post_id for call in calls for post_id in call.split()[5:]]
+
+    assert [len(call.split()[5:]) for call in calls] == [200, 50]
+    assert sorted(purged) == sorted(f"old-{number}" for number in range(250))
+    assert "ℹ️ Deleted 250 and failed 0" in mattermost_server.posted_messages()
+
+
+def test_the_clear_command_reports_a_container_that_refuses_to_purge(
+    mattermost_server: MattermostServer,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mattermost_server.seed(expired_pages(1))
+    mattermost_server.refuse_purges()
+
+    run_clear_command(mattermost_server, tmp_path, monkeypatch, container=mattermost_server.name)
+
+    assert mattermost_server.purge_calls() == []
+    assert "ℹ️ Deleted 0 and failed 1" in mattermost_server.posted_messages()
+    assert "unable to reach the server" in log_contents(tmp_path)
+
+
+def test_the_clear_command_deletes_nothing_when_the_container_is_not_running(
+    mattermost_server: MattermostServer,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mattermost_server.seed(expired_pages(1))
+
+    run_clear_command(mattermost_server, tmp_path, monkeypatch, container="backupper-test-mattermost-missing")
+
+    assert mattermost_server.purge_calls() == []
+    assert [entry for entry in mattermost_server.recorded() if entry["method"] == "DELETE"] == []
+    assert (
+        "🚨 Mattermost container backupper-test-mattermost-missing is not running"
+        in mattermost_server.posted_messages()
     )
 
-    result = CliRunner().invoke(cli, ["clear-mattermost-messages"])
 
-    assert result.exit_code == 0
+def test_the_clear_command_deletes_nothing_without_a_configured_container(
+    mattermost_server: MattermostServer,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    mattermost_server.seed(expired_pages(1))
 
-    recorded = mattermost_server.recorded()
+    run_clear_command(mattermost_server, tmp_path, monkeypatch)
 
-    assert [entry["path"] for entry in recorded if entry["method"] == "DELETE"] == ["/api/v4/posts/old-1"]
-    assert "ℹ️ Deleted 1 and failed 0" in [
-        json.loads(entry["body"])["message"]
-        for entry in recorded
-        if entry["path"] == "/api/v4/posts" and "message" in entry["body"]
-    ]
+    assert mattermost_server.purge_calls() == []
+    assert [entry for entry in mattermost_server.recorded() if entry["method"] == "DELETE"] == []
+    assert (
+        "🚨 No Mattermost container configured, cannot delete posts permanently" in mattermost_server.posted_messages()
+    )

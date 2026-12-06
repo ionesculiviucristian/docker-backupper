@@ -1,121 +1,146 @@
 # docker-backupper
 
-Backs up data that lives in Docker containers, keeps a dated copy on the local disk, mirrors it to
-remote FTP and rsync targets and removes copies older than the configured retention.
+Backs up what lives inside your Docker containers: databases, buckets, queues, volumes and bind
+mounts. It keeps a dated copy on the local disk, sends that copy to an FTP and an rsync target, and
+deletes the copies older than you want to keep.
 
-It talks to the Docker daemon through the Docker SDK, runs the dump command inside the container
-itself and copies the result out, so nothing has to be installed next to the database.
+You do not have to install anything next to your databases. The dump runs inside the container that
+already has the right tool, and only the finished file is copied out.
 
 ## What it backs up
 
-| Source   | How                                                                       |
-| -------- | ------------------------------------------------------------------------- |
-| MySQL    | `mysqldump` per database, gzipped                                         |
-| Postgres | `pg_dump` per database, gzipped                                           |
-| Mongo    | `mongodump --archive --gzip` per database                                 |
-| Redis    | `redis-cli SAVE`, then the dump file as `tar.gz`                          |
-| GitLab   | `gitlab-backup` plus `/etc/gitlab` configuration                          |
-| MinIO    | `mc mirror` per bucket, then a `tar.gz` per bucket                        |
-| RabbitMQ | the data volume, with the container stopped while it is copied             |
-| Mounts   | bind mounts and named volumes, as `tar.gz`                                |
+| Source   | What you get                                                    |
+| -------- | --------------------------------------------------------------- |
+| MySQL    | one gzipped dump per database                                   |
+| Postgres | one gzipped dump per database                                   |
+| Mongo    | one gzipped archive per database                                |
+| Redis    | a `tar.gz` of the saved dump file                               |
+| GitLab   | the application backup plus the `/etc/gitlab` configuration     |
+| MinIO    | one `tar.gz` per bucket                                         |
+| RabbitMQ | a `tar.gz` of the data volume, with the container stopped       |
+| Mounts   | a `tar.gz` per bind mount and per named volume                  |
 
-Notifications go to Mattermost and email, and every run writes a log file.
+Everything lands in a folder named after the day, under the storage path you chose for that kind of
+container.
 
-## Requirements
+## What you need
 
-- Python 3.14 (see `.python-version`)
-- [uv](https://docs.astral.sh/uv/)
-- access to the Docker daemon (`docker ps` has to work for the user running the backup)
-- `rsync` and `ssh` on the host, for the rsync mirror
+- a machine with Docker, where `docker ps` works for the user that runs the backup
+- Python 3.14 and [uv](https://docs.astral.sh/uv/)
+- `rsync` and `ssh` on the host, if you use the rsync target
 
-## Setup
+## Setting it up
 
 ```bash
 uv sync
 cp config.example.yml config.yml
 ```
 
-Then edit `config.yml`: it is read from the current directory if present, otherwise from the project
-root. `config.example.yml` documents every key by example - container names and credentials,
-per-type local storage paths, FTP and rsync mirrors with their own retention, mounts and notifiers.
-Anything left out falls back to a default.
+Then open `config.yml` and fill it in. `config.example.yml` shows every setting with a value already
+in place, so you can keep the lines you need and drop the rest: which containers to back up and with
+which credentials, where the copies go, how many days to keep them, the FTP and rsync targets, and
+where the notifications are sent. Anything you leave out falls back to a sensible default.
 
-## Usage
+The file is read from the folder you run the command in, and from the project folder if it is not
+there.
 
-`run.sh` runs the CLI through uv and works from any directory:
+## Running it
+
+`run.sh` works from any folder:
 
 ```bash
-./run.sh --help
-./run.sh backup --ftp          # back up everything locally, then mirror to FTP
-./run.sh postgres --rsync      # only Postgres, then mirror to rsync
+./run.sh backup --ftp          # back everything up, then send it to FTP
+./run.sh postgres --rsync      # only Postgres, then send it to rsync
 ./run.sh mount                 # only bind mounts and volumes
-./run.sh prune                 # prune containers, images, build cache, networks, volumes
+./run.sh --help                # every command
+```
+
+There is one command per kind of container: `mysql`, `postgres`, `mongo`, `redis`, `gitlab`,
+`minio`, `rabbitmq` and `mount`. `backup` runs all of them, one after the other.
+
+Each of them takes the same flags:
+
+| Flag                 | What it does                                         |
+| -------------------- | ---------------------------------------------------- |
+| `--ftp` / `--rsync`  | back up to the local disk, then send the copy on     |
+| `--ftp-only`         | send what is already on the disk, without a new copy |
+| `--rsync-only`       | the same, for rsync                                  |
+| `--clean-only`       | only delete the local copies past their retention    |
+| `--ftp-clean-only`   | only delete the old copies on the FTP target         |
+| `--rsync-clean-only` | only delete the old copies on the rsync target       |
+
+`ftp-backup` and `rsync-backup` send everything already on the disk in one go.
+
+### Deleting a whole day
+
+`clear-backups` removes one backup day from everywhere at once. It lists what it found and asks
+before it deletes anything:
+
+```bash
+./run.sh clear-backups --date today
+./run.sh clear-backups --date 2026-12-04
+./run.sh clear-backups --date today --ftp --rsync
+./run.sh clear-backups --date today --yes      # no question asked, for scripts
+```
+
+### Making room on the host
+
+```bash
+./run.sh prune
+```
+
+Removes stopped containers, unused images, the build cache, unused networks and unused volumes.
+
+## What you see while it runs
+
+Every run writes a log file with one line per file it touches, and sends messages to Mattermost and
+email if you set those up.
+
+In the channel you get the start and the end of the run, each step along the way, and every warning
+and error the moment it happens. The lines for single files are not posted, because one night makes
+thousands of them: they stay in the log file, which is uploaded to the channel at the end of the
+run, under a one line summary of how much succeeded and how much failed. Email is quieter and only
+arrives when something went wrong, with the log attached.
+
+### Keeping the channel clean
+
+```bash
 ./run.sh clear-mattermost-messages
 ```
 
-Commands: `backup`, `mysql`, `postgres`, `mongo`, `redis`, `gitlab`, `minio`, `rabbitmq`, `mount`,
-`ftp-backup`, `rsync-backup`, `clear-backups`, `prune`, `clear-mattermost-messages`.
+Deletes the posts older than the number of days you set for Mattermost in `config.yml`. This one
+also needs the name of your Mattermost container, and Mattermost started with local mode on
+(`MM_SERVICESETTINGS_ENABLELOCALMODE=true`), because that is the only way it truly removes a post
+instead of hiding it. The posts and their attachments leave the database for good and cannot be
+brought back. Without that container running, the command deletes nothing and tells you so.
 
-`clear-backups` removes one whole backup day, after listing what it found and asking for
-confirmation:
+## Running it every night
 
-```bash
-./run.sh clear-backups --date today            # local storage
-./run.sh clear-backups --date 2026-12-04       # a specific day
-./run.sh clear-backups --date today --ftp --rsync
-./run.sh clear-backups --date today --yes      # no prompt, for scripts
-```
-
-Every backup command takes the same flags:
-
-| Flag                 | Effect                                                    |
-| -------------------- | --------------------------------------------------------- |
-| `--ftp` / `--rsync`  | back up locally, then mirror                              |
-| `--ftp-only`         | mirror what is already on disk, without a new backup      |
-| `--rsync-only`       | the same, for rsync                                       |
-| `--clean-only`       | only apply retention to the local storage paths           |
-| `--ftp-clean-only`   | only apply retention on the FTP mirror                    |
-| `--rsync-clean-only` | only apply retention on the rsync mirror                  |
-
-`ftp-backup` and `rsync-backup` mirror every backupper's local storage in one run.
-
-## Scheduling
-
-Copy `cron.sh.template`, point it at the checkout and call it from cron:
+Copy `cron.sh.template`, point it at this folder and call it from cron:
 
 ```cron
 30 2 * * * /path/to/cron.sh >> /var/log/docker-backupper.log 2>&1
 ```
 
-`run.sh` runs whatever is already installed and never reaches for the network, so a scheduled run
-cannot fail on an unreachable index. Updates go through `./deploy.sh`, which pulls and then installs
-from `uv.lock`.
+Watch the clock the server keeps: cron follows the machine's time zone, which is often UTC even when
+you are not.
 
-## Development
+`run.sh` uses what is already installed and never goes out to the network, so a nightly run cannot
+fail because a package index is down. To update, run `./deploy.sh`: it pulls the new version and
+installs it.
+
+## Working on it
 
 ```bash
 uv run ruff format .
 uv run ruff check .
-uv run ty check --error-on-warning src/
-```
-
-The husky `pre-commit` hook runs all three, and `commitlint` checks the commit message against the
-conventional-commits rules.
-
-### Tests
-
-```bash
+uv run ty check --error-on-warning src/ tests/
 uv run pytest
 ```
 
-The tests use no mocks: each one runs the real code against a throwaway container started with
-[testcontainers](https://testcontainers.com/) - a live Postgres, MySQL, Mongo, Redis, MinIO or
-RabbitMQ for the backuppers, vsftpd and sshd for the mirrors, a second FTP server that refuses
-`LIST -a` for the mirror code that has to cope with it, and an SMTPS server and an HTTP API for the
-notifiers. GitLab is the one service that is stood in for: its container answers
-`gitlab-ctl` and `gitlab-backup` with scripts, because the real image is minutes and gigabytes away.
+The `pre-commit` hook runs the first three and checks the commit message. The tests stay out of the
+hook because they start real containers, which takes minutes.
 
-The tests need a reachable Docker daemon, they pull the images named in the test modules on the
-first run, and they build the images under `tests/images`. The FTP tests bind a block of passive
-ports on the host, so they fail on a machine where that block is taken. The `pre-commit` hook does
-not run them, because it would start containers on every commit.
+The tests use no mocks: each one runs the real code against throwaway containers started with
+[testcontainers](https://testcontainers.com/). They need a reachable Docker daemon, they pull a few
+images the first time, and the FTP ones need a block of free ports on the host.

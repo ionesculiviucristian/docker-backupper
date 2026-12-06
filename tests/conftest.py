@@ -1,4 +1,5 @@
 import contextlib
+import json
 import os
 import shutil
 import socket
@@ -313,19 +314,37 @@ def rsync_server(
 
 
 @dataclass(frozen=True)
-class MattermostServer:
+class MattermostServer(ContainerServer):
+    name: str
     api_url: str
     channel: str
     token: str
 
-    def notifier_config(self, retention_days: int = 3) -> dict[str, Any]:
+    def notifier_config(self, retention_days: int = 3, *, container: str = "") -> dict[str, Any]:
         return {
             "active": True,
             "api_url": self.api_url,
             "channel": self.channel,
+            "container": container,
             "retention_days": retention_days,
             "token": self.token,
         }
+
+    def posted_messages(self) -> list[str]:
+        return [
+            json.loads(entry["body"])["message"]
+            for entry in self.recorded()
+            if entry["path"] == "/api/v4/posts" and "message" in entry["body"]
+        ]
+
+    def purge_calls(self) -> list[str]:
+        if not self.exists("/mmctl-calls"):
+            return []
+
+        return self.read("/mmctl-calls").strip().splitlines()
+
+    def refuse_purges(self) -> None:
+        run_in_container(self.container, "touch /fail-mmctl")
 
     def seed(self, pages: list[dict[str, Any]] | None = None, *, fail: bool = False) -> None:
         response = requests.post(
@@ -357,9 +376,10 @@ def mattermost_image() -> Iterator[str]:
 
 @pytest.fixture
 def mattermost_server(mattermost_image: str) -> Iterator[MattermostServer]:
+    name = container_name("mattermost")
     container = (
         DockerContainer(mattermost_image)
-        .with_name(container_name("mattermost"))
+        .with_name(name)
         .with_exposed_ports(8080)
         .waiting_for(HttpWaitStrategy(8080, "/recorded"))
     )
@@ -370,6 +390,8 @@ def mattermost_server(mattermost_image: str) -> Iterator[MattermostServer]:
         port = container.get_exposed_port(8080)
 
         yield MattermostServer(
+            container=container,
+            name=name,
             api_url=f"http://{host}:{port}/api/v4",
             channel="backups",
             token="mattermost-token",

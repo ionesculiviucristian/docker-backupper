@@ -57,7 +57,7 @@ class RSync(Mirror[RSyncMirrorConfig]):
             ]
         )
         if returncode == 0:
-            self.app.notify_manager.send_success(f"Transferred {source} to {destination}")
+            self.app.notify_manager.send_success(f"Transferred {source} to {destination}", padded=True)
             return True
         self.app.notify_manager.send_error(f"Unable to transfer {source} to {destination}")
         return False

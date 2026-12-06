@@ -1,15 +1,16 @@
 import json
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import TypedDict
 
 import requests
 
 from docker_backupper.config import REQUEST_TIMEOUT_SECONDS
-from docker_backupper.loggers.LogManager import LogManager
 from docker_backupper.models import MattermostConfig
-from docker_backupper.notifiers.Notifier import Notifier, TypeConstructorHelpersParam
+from docker_backupper.notifiers.Notifier import Notifier
+
+type TypeContainerCommand = Callable[[str], tuple[int, str]]
 
 
 class TypeMattermostPost(TypedDict):
@@ -22,56 +23,18 @@ class TypeClearMessagesReturn(TypedDict):
 
 
 class Mattermost(Notifier[MattermostConfig]):
-    deletable_posts: list[str]
-
-    def __init__(
-        self,
-        config: MattermostConfig,
-        log_manager: LogManager,
-        helpers: TypeConstructorHelpersParam,
-    ) -> None:
-        super().__init__(config, log_manager, helpers)
-        self.deletable_posts = []
-
-    def clear_messages(self) -> TypeClearMessagesReturn | None:
-        succeeded = 0
-        failed = 0
+    def clear_messages(self, run_in_container: TypeContainerCommand) -> TypeClearMessagesReturn | None:
         try:
-            page = 0
-            while True:
-                self.log_manager.info(f"Reading posts from page {page}")
+            result = self.__purge_posts(self.__find_expired_posts(), run_in_container)
 
-                posts = self.__get_posts(page, 100)
-
-                if not posts:
-                    break
-
-                for post_id, post in posts.items():
-                    if self.__is_post_deletable(post["create_at"]):
-                        self.deletable_posts.append(post_id)
-                page += 1
-
-            for deletable_post in self.deletable_posts:
-                response = requests.delete(
-                    f"{self.config.api_url}/posts/{deletable_post}",
-                    headers=self.__get_headers(),
-                    timeout=REQUEST_TIMEOUT_SECONDS,
-                )
-                if response.status_code != 200:
-                    failed += 1
-                    self.log_manager.warning(f"Failed to delete post {deletable_post}: {response.text}")
-                else:
-                    succeeded += 1
-                    self.log_manager.debug(f"Deleted post {deletable_post}")
-
-            self.log_manager.debug(f"Deleted {succeeded} and failed {failed}")
+            self.log_manager.debug(f"Deleted {result['succeeded']} and failed {result['failed']}")
 
         except Exception:
-            self.log_manager.exception("Unable to get posts")
+            self.log_manager.exception("Unable to clear posts")
             return None
 
         else:
-            return {"failed": failed, "succeeded": succeeded}
+            return result
 
     def send_log_file(self, path: str, /) -> bool:
         try:
@@ -135,6 +98,21 @@ class Mattermost(Notifier[MattermostConfig]):
         else:
             return True
 
+    def __find_expired_posts(self) -> list[str]:
+        expired_posts: list[str] = []
+        page = 0
+
+        while True:
+            self.log_manager.info(f"Reading posts from page {page}")
+
+            posts = self.__get_posts(page)
+
+            if not posts:
+                return expired_posts
+
+            expired_posts += [post_id for post_id, post in posts.items() if self.__is_post_deletable(post["create_at"])]
+            page += 1
+
     def __get_headers(self) -> Mapping[str, str]:
         return {
             "Authorization": f"Bearer {self.config.token}",
@@ -155,3 +133,22 @@ class Mattermost(Notifier[MattermostConfig]):
         now = int(time.time() * 1000)
         post_age = (now - created_at) / (24 * 60 * 60 * 1000)
         return post_age > self.config.retention_days
+
+    def __purge_posts(self, post_ids: list[str], run_in_container: TypeContainerCommand) -> TypeClearMessagesReturn:
+        succeeded = 0
+        failed = 0
+        batch_size = 200
+
+        for start in range(0, len(post_ids), batch_size):
+            batch = post_ids[start : start + batch_size]
+            command = f"mmctl --local post delete --permanent --confirm {' '.join(batch)}"
+            exit_code, output = run_in_container(command)
+
+            if exit_code != 0:
+                failed += len(batch)
+                self.log_manager.warning(f"Failed to purge {len(batch)} posts: {output}")
+            else:
+                succeeded += len(batch)
+                self.log_manager.debug(f"Purged {len(batch)} posts")
+
+        return {"failed": failed, "succeeded": succeeded}

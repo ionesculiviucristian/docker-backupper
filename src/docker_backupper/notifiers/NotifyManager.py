@@ -1,4 +1,5 @@
 import logging
+from collections import Counter
 from typing import Literal
 
 from docker_backupper.loggers.LogManager import LogManager
@@ -7,7 +8,9 @@ from docker_backupper.notifiers.Email import Email
 from docker_backupper.notifiers.Mattermost import Mattermost
 from docker_backupper.notifiers.Notifier import TypeConstructorHelpersParam
 
-type TypeNotificationKind = Literal["action", "cleanup", "connect", "error", "info", "success", "time", "warning"]
+type TypeNotificationKind = Literal[
+    "action", "cleanup", "connect", "error", "info", "success", "summary", "time", "warning"
+]
 
 NOTIFICATIONS: dict[TypeNotificationKind, tuple[str, int]] = {
     "action": ("🚀", logging.INFO),
@@ -16,6 +19,7 @@ NOTIFICATIONS: dict[TypeNotificationKind, tuple[str, int]] = {
     "error": ("🚨", logging.ERROR),
     "info": ("ℹ️", logging.INFO),
     "success": ("✅", logging.INFO),
+    "summary": ("📊", logging.INFO),
     "time": ("🕒", logging.INFO),
     "warning": ("⚠️", logging.WARNING),
 }
@@ -23,6 +27,9 @@ NOTIFICATIONS: dict[TypeNotificationKind, tuple[str, int]] = {
 
 class NotifyManager:
     padding_symbol: str = "• "
+    always_sent_kinds: frozenset[TypeNotificationKind] = frozenset({"error", "warning"})
+
+    counts: Counter[TypeNotificationKind]
 
     config: Config
     log_manager: LogManager
@@ -38,6 +45,7 @@ class NotifyManager:
         helpers: TypeConstructorHelpersParam,
     ) -> None:
         self.config = config
+        self.counts = Counter()
         self.helpers = helpers
         self.log_manager = log_manager
 
@@ -72,16 +80,33 @@ class NotifyManager:
     def send_warning(self, message: str, *, padded: bool = False) -> None:
         self.__notify("warning", message, padded=padded)
 
-    def send_log_file(self) -> None:
+    def send_report(self) -> None:
+        self.__notify("summary", self.__count_summary(), padded=False)
+
         if self.config.notifiers.mattermost.active:
             self.mattermost.send_log_file(self.log_manager.file_logger.log_path)
         if self.config.notifiers.email.active and self.log_manager.has_errors:
             self.email.send_log_file(self.log_manager.file_logger.log_path)
 
+    def __count_summary(self) -> str:
+        parts = [f"{self.counts['success']} succeeded"]
+
+        if self.counts["error"]:
+            parts.append(f"{self.counts['error']} failed")
+        if self.counts["warning"]:
+            parts.append(f"{self.counts['warning']} warned")
+
+        return ", ".join(parts)
+
     def __notify(self, kind: TypeNotificationKind, message: str, *, padded: bool) -> None:
         symbol, log_level = NOTIFICATIONS[kind]
 
+        self.counts[kind] += 1
         self.log_manager.log(message, log_level)
+
+        if padded and kind not in self.always_sent_kinds:
+            return
+
         self.__send(f"{self.padding_symbol if padded else ''}{symbol} {message}", log_level)
 
     def __send(self, message: str, log_level: int = logging.NOTSET) -> None:

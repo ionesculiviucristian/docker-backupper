@@ -97,5 +97,6 @@ notifiers:
     active: true
     api_url: "https://mattermost.localdev/api/v4"
     channel: "backups"
+    container: "mattermost-mattermost-1"
     retention_days: 3
     token: ""

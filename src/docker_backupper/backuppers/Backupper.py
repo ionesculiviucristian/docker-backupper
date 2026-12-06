@@ -146,4 +146,4 @@ class Backupper[T: ContainerConfig](ABC):
                 mirror.quit()
 
         app.notify_manager.send_time(f"Finished backup at {app.get_current_datetime()}")
-        app.notify_manager.send_log_file()
+        app.notify_manager.send_report()
