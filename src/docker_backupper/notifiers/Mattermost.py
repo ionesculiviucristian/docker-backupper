@@ -25,7 +25,13 @@ class TypeClearMessagesReturn(TypedDict):
 class Mattermost(Notifier[MattermostConfig]):
     def clear_messages(self, run_in_container: TypeContainerCommand) -> TypeClearMessagesReturn | None:
         try:
-            result = self.__purge_posts(self.__find_expired_posts(), run_in_container)
+            result: TypeClearMessagesReturn = {"failed": 0, "succeeded": 0}
+
+            for channel in self.config.clear_channels or [self.config.channel]:
+                purged = self.__purge_posts(self.__find_expired_posts(channel), run_in_container)
+
+                result["failed"] += purged["failed"]
+                result["succeeded"] += purged["succeeded"]
 
             self.log_manager.debug(f"Deleted {result['succeeded']} and failed {result['failed']}")
 
@@ -98,14 +104,14 @@ class Mattermost(Notifier[MattermostConfig]):
         else:
             return True
 
-    def __find_expired_posts(self) -> list[str]:
+    def __find_expired_posts(self, channel: str) -> list[str]:
         expired_posts: list[str] = []
         page = 0
 
         while True:
-            self.log_manager.info(f"Reading posts from page {page}")
+            self.log_manager.info(f"Reading posts from channel {channel} page {page}")
 
-            posts = self.__get_posts(page)
+            posts = self.__get_posts(channel, page)
 
             if not posts:
                 return expired_posts
@@ -119,9 +125,9 @@ class Mattermost(Notifier[MattermostConfig]):
             "Content-Type": "application/json",
         }
 
-    def __get_posts(self, page: int = 0, per_page: int = 100) -> Mapping[str, TypeMattermostPost]:
+    def __get_posts(self, channel: str, page: int = 0, per_page: int = 100) -> Mapping[str, TypeMattermostPost]:
         response = requests.get(
-            f"{self.config.api_url}/channels/{self.config.channel}/posts?page={page}&per_page={per_page}",
+            f"{self.config.api_url}/channels/{channel}/posts?page={page}&per_page={per_page}",
             headers=self.__get_headers(),
             timeout=REQUEST_TIMEOUT_SECONDS,
         )

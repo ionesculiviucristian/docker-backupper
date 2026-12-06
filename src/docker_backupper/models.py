@@ -40,6 +40,7 @@ class MattermostConfig(ConfigModel):
     active: bool = False
     api_url: str = ""
     channel: str = ""
+    clear_channels: list[str] = Field(default_factory=list)
     container: str = ""
     retention_days: int = 3
     token: str = ""

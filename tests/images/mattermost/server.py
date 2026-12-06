@@ -7,7 +7,7 @@ from urllib.parse import parse_qs, urlparse
 
 PREFIX = "/api/v4"
 
-state: dict[str, Any] = {"pages": [], "fail": False, "recorded": []}
+state: dict[str, Any] = {"pages": {}, "fail": False, "recorded": []}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -28,7 +28,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if url.path.endswith("/posts"):
             page = int(parse_qs(url.query).get("page", ["0"])[0])
-            pages = state["pages"]
+            pages = state["pages"].get(url.path.split("/")[-2], [])
             self.respond(200, {"posts": pages[page] if page < len(pages) else {}})
             return
 

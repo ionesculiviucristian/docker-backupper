@@ -5,7 +5,7 @@ import shutil
 import socket
 import subprocess
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import dataclass
 from email import message_from_bytes, policy
 from email.message import EmailMessage
@@ -320,11 +320,18 @@ class MattermostServer(ContainerServer):
     channel: str
     token: str
 
-    def notifier_config(self, retention_days: int = 3, *, container: str = "") -> dict[str, Any]:
+    def notifier_config(
+        self,
+        retention_days: int = 3,
+        *,
+        clear_channels: list[str] | None = None,
+        container: str = "",
+    ) -> dict[str, Any]:
         return {
             "active": True,
             "api_url": self.api_url,
             "channel": self.channel,
+            "clear_channels": clear_channels or [],
             "container": container,
             "retention_days": retention_days,
             "token": self.token,
@@ -346,10 +353,17 @@ class MattermostServer(ContainerServer):
     def refuse_purges(self) -> None:
         run_in_container(self.container, "touch /fail-mmctl")
 
-    def seed(self, pages: list[dict[str, Any]] | None = None, *, fail: bool = False) -> None:
+    def seed(
+        self,
+        pages: list[dict[str, Any]] | Mapping[str, list[dict[str, Any]]] | None = None,
+        *,
+        fail: bool = False,
+    ) -> None:
+        by_channel = pages if isinstance(pages, Mapping) else {self.channel: pages or []}
+
         response = requests.post(
             f"{self.api_url.removesuffix('/api/v4')}/seed",
-            json={"pages": pages or [], "fail": fail},
+            json={"pages": by_channel, "fail": fail},
             timeout=REQUEST_TIMEOUT_SECONDS,
         )
         response.raise_for_status()

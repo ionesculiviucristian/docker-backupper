@@ -26,6 +26,7 @@ def run_clear_command(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     *,
+    clear_channels: list[str] | None = None,
     container: str = "",
 ) -> Result:
     use_global_config(
@@ -33,7 +34,7 @@ def run_clear_command(
         Config.model_validate(
             {
                 "logs": {"level": "DEBUG", "path": str(tmp_path)},
-                "notifiers": {"mattermost": server.notifier_config(container=container)},
+                "notifiers": {"mattermost": server.notifier_config(clear_channels=clear_channels, container=container)},
             }
         ),
     )
@@ -221,3 +222,37 @@ def test_the_clear_command_deletes_nothing_without_a_configured_container(
     assert (
         "🚨 No Mattermost container configured, cannot delete posts permanently" in mattermost_server.posted_messages()
     )
+
+
+def test_the_clear_command_purges_every_configured_channel(
+    mattermost_server: MattermostServer,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    create_at = int(time.time() * 1000) - 10 * DAY_MILLISECONDS
+    mattermost_server.seed(
+        {
+            "backups": [{"old-backups": {"create_at": create_at}}, {}],
+            "scrappers": [{"old-scrappers": {"create_at": create_at}}, {}],
+        }
+    )
+
+    run_clear_command(
+        mattermost_server,
+        tmp_path,
+        monkeypatch,
+        clear_channels=["backups", "scrappers"],
+        container=mattermost_server.name,
+    )
+
+    assert mattermost_server.purge_calls() == [
+        "--local post delete --permanent --confirm old-backups",
+        "--local post delete --permanent --confirm old-scrappers",
+    ]
+    assert [entry["path"] for entry in mattermost_server.recorded() if entry["method"] == "GET"] == [
+        "/api/v4/channels/backups/posts",
+        "/api/v4/channels/backups/posts",
+        "/api/v4/channels/scrappers/posts",
+        "/api/v4/channels/scrappers/posts",
+    ]
+    assert "ℹ️ Deleted 2 and failed 0" in mattermost_server.posted_messages()
